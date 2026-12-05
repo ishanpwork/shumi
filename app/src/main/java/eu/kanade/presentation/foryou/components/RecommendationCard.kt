@@ -108,8 +108,23 @@ fun RecommendationCard(
                 modifier = Modifier
                     .weight(1f),
             ) {
-                // Seed attribution badge
-                if (!recommendation.seedMangaTitle.isNullOrBlank()) {
+                // Seed or Gemini AI attribution badge
+                val isGeminiPick = recommendation.provider.contains("Gemini", ignoreCase = true)
+                if (isGeminiPick) {
+                    Text(
+                        text = if (!recommendation.seedMangaTitle.isNullOrBlank()) {
+                            "✨ Gemini AI · Matches ${recommendation.seedMangaTitle}"
+                        } else {
+                            "✨ Gemini AI Pick"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
+                } else if (!recommendation.seedMangaTitle.isNullOrBlank()) {
                     Text(
                         text = "✨ Because you read ${recommendation.seedMangaTitle}",
                         style = MaterialTheme.typography.labelSmall,

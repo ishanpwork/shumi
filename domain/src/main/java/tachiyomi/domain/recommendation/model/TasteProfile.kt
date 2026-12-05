@@ -10,6 +10,8 @@ data class TasteProfile(
     val topTags: List<String> = emptyList(),
     val topFavoriteTitles: List<String> = emptyList(),
     val seedPool: List<String> = emptyList(),
+    val lovedDisplayTitles: List<String> = emptyList(),
+    val droppedDisplayTitles: List<String> = emptyList(),
     val completedMangaTitles: Set<String> = emptySet(),
     val libraryMangaTitles: Set<String> = emptySet(),
     val trackedAniListIds: Set<String> = emptySet(),

@@ -4,6 +4,9 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.foryou.ForYouPreferences
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import logcat.LogPriority
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
@@ -19,7 +22,9 @@ import java.util.concurrent.atomic.AtomicInteger
 class RecommendationRepositoryImpl(
     private val tasteBuilder: MihonTasteBuilder,
     private val metadataApi: RecommendationMetadataApi,
+    private val geminiClient: GeminiRecommendationClient,
     private val scorer: RecommendationScorer,
+    private val forYouPreferences: ForYouPreferences,
     preferenceStore: PreferenceStore,
 ) : RecommendationRepository {
 
@@ -46,7 +51,7 @@ class RecommendationRepositoryImpl(
         }
     }
     private val likedTitles = ConcurrentHashMap.newKeySet<String>()
-    private val seedRotationOffset = AtomicInteger(0)
+    private val refreshCounter = AtomicInteger(0)
 
     override suspend fun getTasteProfile(): TasteProfile {
         val baseProfile = tasteBuilder.buildTasteProfile()
@@ -63,22 +68,67 @@ class RecommendationRepositoryImpl(
         val taste = getTasteProfile()
         val keywords = taste.topTags.take(6)
 
-        val activeSeeds = selectSeeds(taste, forceRefresh)
+        val refreshIndex = if (forceRefresh) {
+            refreshCounter.incrementAndGet()
+        } else {
+            refreshCounter.get()
+        }
+        val activeSeeds = selectSeeds(taste, refreshIndex)
+        val page = (refreshIndex % 3) + 1
 
-        val candidates = try {
-            metadataApi.fetchCandidates(activeSeeds, keywords, forceRefresh)
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "Failed to retrieve candidates" }
-            emptyList()
+        val apiKey = forYouPreferences.geminiApiKey.get().trim()
+        val useGemini = forYouPreferences.geminiEnabled.get() && apiKey.isNotBlank()
+        val currentPenalties = negativeTagPenalties.toMap()
+
+        val (baseCandidates, geminiCandidates) = coroutineScope {
+            val baseJob = async {
+                try {
+                    metadataApi.fetchCandidates(
+                        favoriteTitles = activeSeeds,
+                        keywords = keywords,
+                        page = page,
+                        forceRefresh = forceRefresh,
+                    )
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to retrieve AniList candidates" }
+                    emptyList()
+                }
+            }
+
+            val geminiJob = async {
+                if (!useGemini) {
+                    emptyList()
+                } else {
+                    try {
+                        geminiClient.fetchVerifiedRecommendations(
+                            apiKey = apiKey,
+                            taste = taste,
+                            dislikedDisplayTitles = dismissedSeries.toList(),
+                            negativeTagPenalties = currentPenalties,
+                            forceRefresh = forceRefresh,
+                            verifyOnAniList = { suggestions ->
+                                metadataApi.verifyGeminiSuggestions(suggestions)
+                            },
+                        )
+                    } catch (e: Exception) {
+                        logcat(LogPriority.WARN, e) { "Gemini hybrid recommendation failed, falling back" }
+                        emptyList()
+                    }
+                }
+            }
+
+            baseJob.await() to geminiJob.await()
         }
 
-        if (candidates.isEmpty()) {
+        val mergedCandidates = metadataApi.mergeCandidatesByAniListId(
+            listOf(geminiCandidates, baseCandidates),
+        )
+
+        if (mergedCandidates.isEmpty()) {
             return taste to emptyList()
         }
 
-        val currentPenalties = negativeTagPenalties.toMap()
-
-        val recs = candidates
+        val recs = mergedCandidates
             .map { scorer.score(it, taste, currentPenalties) }
             .filterNot { rec ->
                 if (rec.isInLibrary || taste.trackedAniListIds.contains(rec.id)) {
@@ -96,16 +146,12 @@ class RecommendationRepositoryImpl(
         return taste to recs
     }
 
-    private fun selectSeeds(taste: TasteProfile, forceRefresh: Boolean): List<String> {
+    internal fun selectSeeds(taste: TasteProfile, refreshIndex: Int): List<String> {
         val pool = taste.seedPool.ifEmpty { taste.topFavoriteTitles }
         if (pool.size <= 5) {
             return pool
         }
-        val offset = if (forceRefresh) {
-            seedRotationOffset.addAndGet(3) % pool.size
-        } else {
-            seedRotationOffset.get() % pool.size
-        }
+        val offset = (refreshIndex * 3) % pool.size
         return (0 until 5).map { idx -> pool[(offset + idx) % pool.size] }.distinct()
     }
 

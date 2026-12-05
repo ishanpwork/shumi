@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -48,6 +50,9 @@ data class CandidateManga(
     val provider: String = "AniList",
     val externalUrl: String? = null,
     val seedTitle: String? = null,
+    val seedTitles: List<String> = emptyList(),
+    val seedMatchCount: Int = 1,
+    val aiReason: String? = null,
     val countryOfOrigin: String? = null,
 )
 
@@ -77,10 +82,12 @@ class RecommendationMetadataApi(
     suspend fun fetchCandidates(
         favoriteTitles: List<String>,
         keywords: List<String>,
+        page: Int = 1,
         forceRefresh: Boolean = false,
     ): List<CandidateManga> = withContext(Dispatchers.IO) {
         val activeSeeds = favoriteTitles.take(5)
-        val cacheKey = "v2_${(activeSeeds + keywords).joinToString("|").hashCode()}"
+        val safePage = page.coerceIn(1, 5)
+        val cacheKey = "v3_p${safePage}_${(activeSeeds + keywords).joinToString("|").hashCode()}"
         val now = System.currentTimeMillis()
 
         if (!forceRefresh) {
@@ -128,7 +135,7 @@ class RecommendationMetadataApi(
                     emptyList()
                 } else {
                     try {
-                        fetchAniListByGenres(officialGenres.take(3))
+                        fetchAniListByGenres(officialGenres.take(3), page = safePage)
                     } catch (e: Exception) {
                         logcat(LogPriority.WARN, e) {
                             "Failed to fetch AniList genre candidates for: $officialGenres"
@@ -143,7 +150,7 @@ class RecommendationMetadataApi(
                     emptyList()
                 } else {
                     try {
-                        fetchAniListByTags(communityTags.take(3))
+                        fetchAniListByTags(communityTags.take(3), page = safePage)
                     } catch (e: Exception) {
                         logcat(LogPriority.WARN, e) {
                             "Failed to fetch AniList tag candidates for: $communityTags"
@@ -155,7 +162,7 @@ class RecommendationMetadataApi(
 
             val trendingJob = async {
                 try {
-                    fetchAniListTrending()
+                    fetchAniListTrending(page = safePage)
                 } catch (e: Exception) {
                     logcat(LogPriority.WARN, e) { "Failed to fetch global trending AniList candidates" }
                     emptyList()
@@ -165,37 +172,104 @@ class RecommendationMetadataApi(
             seedJobs.awaitAll() + listOf(genreJob.await(), tagJob.await(), trendingJob.await())
         }
 
-        // Deduplicate strictly by AniList ID while preserving seed attribution when present
-        val results = LinkedHashMap<String, CandidateManga>()
-        for (group in fetchedGroups) {
-            for (candidate in group) {
-                val idKey = "anilist:${candidate.id}"
-                val existing = results[idKey]
-                if (existing == null || (existing.seedTitle == null && candidate.seedTitle != null)) {
-                    results[idKey] = candidate
-                }
-            }
-        }
-
-        val allCandidates = results.values.toList()
-        if (allCandidates.isNotEmpty()) {
-            cachedCandidates = allCandidates
+        val results = mergeCandidatesByAniListId(fetchedGroups)
+        if (results.isNotEmpty()) {
+            cachedCandidates = results
             lastCacheKey = cacheKey
             lastFetchTimestamp = now
             try {
                 diskCache.put(cacheKey) { out ->
-                    out.write(json.encodeToString(allCandidates).toByteArray())
+                    out.write(json.encodeToString(results).toByteArray())
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.WARN, e) { "Failed to write recommendation disk cache" }
             }
         }
 
-        if (allCandidates.isEmpty() && cachedCandidates.isNotEmpty()) {
+        if (results.isEmpty() && cachedCandidates.isNotEmpty()) {
             return@withContext cachedCandidates
         }
 
-        allCandidates
+        results
+    }
+
+    internal fun mergeCandidatesByAniListId(groups: List<List<CandidateManga>>): List<CandidateManga> {
+        val results = LinkedHashMap<String, CandidateManga>()
+        for (group in groups) {
+            for (candidate in group) {
+                val idKey = "anilist:${candidate.id}"
+                val incomingSeeds = (candidate.seedTitles + listOfNotNull(candidate.seedTitle)).distinct()
+                val existing = results[idKey]
+                if (existing == null) {
+                    results[idKey] = candidate.copy(
+                        seedTitle = candidate.seedTitle ?: incomingSeeds.firstOrNull(),
+                        seedTitles = incomingSeeds,
+                        seedMatchCount = incomingSeeds.size.coerceAtLeast(1),
+                    )
+                } else {
+                    val combinedSeeds = (existing.seedTitles + incomingSeeds).distinct()
+                    results[idKey] = existing.copy(
+                        seedTitle = existing.seedTitle ?: candidate.seedTitle,
+                        seedTitles = combinedSeeds,
+                        seedMatchCount = combinedSeeds.size.coerceAtLeast(1),
+                        aiReason = existing.aiReason ?: candidate.aiReason,
+                        provider = if (existing.provider.contains("Gemini") || candidate.provider.contains("Gemini")) {
+                            "Gemini AI + AniList"
+                        } else {
+                            existing.provider
+                        },
+                    )
+                }
+            }
+        }
+        return results.values.toList()
+    }
+
+    suspend fun verifyGeminiSuggestions(suggestions: List<GeminiSuggestion>): List<CandidateManga> =
+        withContext(Dispatchers.IO) {
+            if (suggestions.isEmpty()) return@withContext emptyList()
+            val semaphore = Semaphore(6)
+            val verified = coroutineScope {
+                suggestions.map { suggestion ->
+                    async {
+                        semaphore.withPermit {
+                            try {
+                                lookupAniListMediaByTitle(suggestion.title, suggestion.reason)
+                            } catch (e: Exception) {
+                                logcat(LogPriority.WARN, e) {
+                                    "AniList verification failed for Gemini suggestion: ${suggestion.title}"
+                                }
+                                null
+                            }
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            mergeCandidatesByAniListId(listOf(verified))
+        }
+
+    suspend fun lookupAniListMediaByTitle(title: String, aiReason: String?): CandidateManga? {
+        val query = """
+            query (${'$'}search: String) {
+              Media(type: MANGA, search: ${'$'}search, isAdult: false) {
+                $MEDIA_FIELDS
+              }
+            }
+        """.trimIndent()
+
+        val encodedQuery = Json.encodeToString(kotlinx.serialization.serializer(), query)
+        val encodedSearch = Json.encodeToString(kotlinx.serialization.serializer(), title)
+        val jsonBody = """{"query": $encodedQuery, "variables": {"search": $encodedSearch}}"""
+        val bodyString = executeGraphQl(jsonBody)
+
+        val parsed = json.parseToJsonElement(bodyString).jsonObject
+        val mediaObj = parsed["data"]?.jsonObject?.get("Media")?.jsonObject ?: return null
+        return parseMediaObject(
+            obj = mediaObj,
+            seedTitle = null,
+            aiReason = aiReason,
+            provider = "Gemini AI + AniList",
+        )
     }
 
     private fun partitionGenresAndTags(keywords: List<String>): Pair<List<String>, List<String>> {
@@ -228,27 +302,7 @@ class RecommendationMetadataApi(
                   nodes {
                     rating
                     mediaRecommendation {
-                      id
-                      isAdult
-                      title {
-                        english
-                        romaji
-                        native
-                      }
-                      synonyms
-                      description
-                      status
-                      chapters
-                      meanScore
-                      coverImage {
-                        large
-                      }
-                      genres
-                      tags {
-                        name
-                        rank
-                      }
-                      countryOfOrigin
+                      $MEDIA_FIELDS
                     }
                   }
                 }
@@ -273,10 +327,10 @@ class RecommendationMetadataApi(
         return items
     }
 
-    suspend fun fetchAniListByGenres(genres: List<String>): List<CandidateManga> {
+    suspend fun fetchAniListByGenres(genres: List<String>, page: Int = 1): List<CandidateManga> {
         val query = """
-            query (${'$'}genres: [String]) {
-              Page(page: 1, perPage: 25) {
+            query (${'$'}genres: [String], ${'$'}page: Int) {
+              Page(page: ${'$'}page, perPage: 25) {
                 media(
                   type: MANGA,
                   isAdult: false,
@@ -291,14 +345,14 @@ class RecommendationMetadataApi(
 
         val encodedQuery = Json.encodeToString(kotlinx.serialization.serializer(), query)
         val encodedGenres = Json.encodeToString(kotlinx.serialization.serializer(), genres)
-        val jsonBody = """{"query": $encodedQuery, "variables": {"genres": $encodedGenres}}"""
+        val jsonBody = """{"query": $encodedQuery, "variables": {"genres": $encodedGenres, "page": $page}}"""
         return parsePageMedia(executeGraphQl(jsonBody))
     }
 
-    suspend fun fetchAniListByTags(tags: List<String>): List<CandidateManga> {
+    suspend fun fetchAniListByTags(tags: List<String>, page: Int = 1): List<CandidateManga> {
         val query = """
-            query (${'$'}tags: [String]) {
-              Page(page: 1, perPage: 25) {
+            query (${'$'}tags: [String], ${'$'}page: Int) {
+              Page(page: ${'$'}page, perPage: 25) {
                 media(
                   type: MANGA,
                   isAdult: false,
@@ -313,14 +367,14 @@ class RecommendationMetadataApi(
 
         val encodedQuery = Json.encodeToString(kotlinx.serialization.serializer(), query)
         val encodedTags = Json.encodeToString(kotlinx.serialization.serializer(), tags)
-        val jsonBody = """{"query": $encodedQuery, "variables": {"tags": $encodedTags}}"""
+        val jsonBody = """{"query": $encodedQuery, "variables": {"tags": $encodedTags, "page": $page}}"""
         return parsePageMedia(executeGraphQl(jsonBody))
     }
 
-    private suspend fun fetchAniListTrending(): List<CandidateManga> {
+    private suspend fun fetchAniListTrending(page: Int = 1): List<CandidateManga> {
         val query = """
-            query {
-              Page(page: 1, perPage: 30) {
+            query (${'$'}page: Int) {
+              Page(page: ${'$'}page, perPage: 30) {
                 media(type: MANGA, isAdult: false, sort: [TRENDING_DESC, SCORE_DESC]) {
                   $MEDIA_FIELDS
                 }
@@ -329,7 +383,7 @@ class RecommendationMetadataApi(
         """.trimIndent()
 
         val encodedQuery = Json.encodeToString(kotlinx.serialization.serializer(), query)
-        val jsonBody = """{"query": $encodedQuery}"""
+        val jsonBody = """{"query": $encodedQuery, "variables": {"page": $page}}"""
         return parsePageMedia(executeGraphQl(jsonBody))
     }
 
@@ -356,7 +410,12 @@ class RecommendationMetadataApi(
         return items
     }
 
-    private fun parseMediaObject(obj: JsonObject, seedTitle: String?): CandidateManga? {
+    private fun parseMediaObject(
+        obj: JsonObject,
+        seedTitle: String?,
+        aiReason: String? = null,
+        provider: String = "AniList",
+    ): CandidateManga? {
         if (obj["isAdult"]?.jsonPrimitive?.booleanOrNull == true) return null
         val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return null
         val titleObj = obj["title"]?.jsonObject
@@ -390,9 +449,12 @@ class RecommendationMetadataApi(
             rating = meanScore,
             genres = genres,
             tags = tags,
-            provider = "AniList",
+            provider = provider,
             externalUrl = "https://anilist.co/manga/$id",
             seedTitle = seedTitle,
+            seedTitles = listOfNotNull(seedTitle),
+            seedMatchCount = 1,
+            aiReason = aiReason,
             countryOfOrigin = origin,
         )
     }

@@ -10,6 +10,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import eu.kanade.domain.foryou.ForYouPreferences
 import eu.kanade.tachiyomi.data.recommendation.TitleNormalizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,9 +32,15 @@ import tachiyomi.domain.recommendation.model.Recommendation
 class ForYouViewModel(
     private val getRecommendations: GetRecommendations,
     private val getLibraryManga: GetLibraryManga,
+    private val forYouPreferences: ForYouPreferences,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ForYouState())
+    private val _state = MutableStateFlow(
+        ForYouState(
+            isGeminiEnabled = forYouPreferences.geminiEnabled.get(),
+            geminiApiKey = forYouPreferences.geminiApiKey.get(),
+        ),
+    )
     val state: StateFlow<ForYouState> = _state.asStateFlow()
 
     val snackbarHostState = SnackbarHostState()
@@ -195,6 +202,39 @@ class ForYouViewModel(
                 }
             }
         }
+    }
+
+    fun setShowProfileDialog(show: Boolean) {
+        _state.update { it.copy(showProfileDialog = show) }
+    }
+
+    fun setShowGeminiSettingsDialog(show: Boolean) {
+        _state.update { it.copy(showGeminiSettingsDialog = show) }
+    }
+
+    fun saveGeminiSettings(enabled: Boolean, apiKey: String) {
+        val trimmedKey = apiKey.trim()
+        forYouPreferences.geminiEnabled.set(enabled)
+        forYouPreferences.geminiApiKey.set(trimmedKey)
+        _state.update {
+            it.copy(
+                isGeminiEnabled = enabled,
+                geminiApiKey = trimmedKey,
+                showGeminiSettingsDialog = false,
+            )
+        }
+        loadRecommendations(forceRefresh = true)
+    }
+
+    fun clearGeminiApiKey() {
+        forYouPreferences.geminiApiKey.set("")
+        _state.update {
+            it.copy(
+                geminiApiKey = "",
+                showGeminiSettingsDialog = false,
+            )
+        }
+        loadRecommendations(forceRefresh = true)
     }
 
     fun clearDismissed() {

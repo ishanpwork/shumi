@@ -27,14 +27,23 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.AppBar
@@ -46,6 +55,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Settings
 import tachiyomi.domain.recommendation.model.Recommendation
 import tachiyomi.domain.recommendation.model.TasteProfile
 import tachiyomi.presentation.core.components.material.PullRefresh
@@ -66,6 +76,9 @@ fun ForYouScreen(
     onMarkNotInterested: (Recommendation) -> Unit,
     onToggleProfileDialog: (Boolean) -> Unit,
     onClearDismissed: () -> Unit,
+    onToggleGeminiSettingsDialog: (Boolean) -> Unit,
+    onSaveGeminiSettings: (Boolean, String) -> Unit,
+    onClearGeminiKey: () -> Unit,
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
@@ -77,6 +90,17 @@ fun ForYouScreen(
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Person,
                             contentDescription = "Taste Profile",
+                        )
+                    }
+                    IconButton(onClick = { onToggleGeminiSettingsDialog(true) }) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Settings,
+                            contentDescription = "Gemini AI Settings",
+                            tint = if (state.isGeminiActive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                         )
                     }
                     IconButton(onClick = onRefresh) {
@@ -242,7 +266,127 @@ fun ForYouScreen(
                 onClearDismissed = onClearDismissed,
             )
         }
+
+        // Gemini AI Settings Dialog
+        if (state.showGeminiSettingsDialog) {
+            GeminiSettingsDialog(
+                initialEnabled = state.isGeminiEnabled,
+                initialApiKey = state.geminiApiKey,
+                onDismissRequest = { onToggleGeminiSettingsDialog(false) },
+                onSave = onSaveGeminiSettings,
+                onClearKey = onClearGeminiKey,
+            )
+        }
     }
+}
+
+@Composable
+private fun GeminiSettingsDialog(
+    initialEnabled: Boolean,
+    initialApiKey: String,
+    onDismissRequest: () -> Unit,
+    onSave: (Boolean, String) -> Unit,
+    onClearKey: () -> Unit,
+) {
+    var enabled by remember(initialEnabled) { mutableStateOf(initialEnabled) }
+    var apiKey by remember(initialApiKey) { mutableStateOf(initialApiKey) }
+    var showKey by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text("Gemini AI Recommendations") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Paste a free Google AI Studio API key to blend Gemini Flash picks into your For You " +
+                        "feed. Every suggestion is still verified against AniList and filtered against your library.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Enable Gemini AI Mode",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (enabled && apiKey.isNotBlank()) {
+                                "Active (6h disk cache, falls back automatically)"
+                            } else if (enabled) {
+                                "Waiting for API key (using AniList engine)"
+                            } else {
+                                "Disabled (using AniList engine)"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { enabled = it },
+                    )
+                }
+
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("Google AI Studio API Key") },
+                    placeholder = { Text("AIza...") },
+                    singleLine = true,
+                    visualTransformation = if (showKey) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        TextButton(onClick = { showKey = !showKey }) {
+                            Text(if (showKey) "Hide" else "Show")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Text(
+                    text = "Stored privately on this device (excluded from backups).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        dismissButton = {
+            Row {
+                if (initialApiKey.isNotBlank() || apiKey.isNotBlank()) {
+                    TextButton(
+                        onClick = {
+                            apiKey = ""
+                            onClearKey()
+                        },
+                    ) {
+                        Text("Clear Key")
+                    }
+                }
+                TextButton(onClick = onDismissRequest) {
+                    Text("Cancel")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(enabled, apiKey) }) {
+                Text("Save & Refresh")
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

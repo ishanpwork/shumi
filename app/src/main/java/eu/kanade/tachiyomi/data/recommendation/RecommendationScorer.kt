@@ -65,8 +65,12 @@ class RecommendationScorer {
         val originAffinity = candidate.countryOfOrigin?.let { taste.formatWeights[it] } ?: 0.0
         val formatBoost = if (taste.formatWeights.isNotEmpty()) originAffinity * 0.08 else 0.0
 
-        // Seed title boost (+25% when directly recommended from a user's favorite/completed manga)
-        val seedBoost = if (!candidate.seedTitle.isNullOrBlank()) 0.25 else 0.0
+        // Seed title boost (+25% for collaborative match) + cross-seed bonus (+0.08 per extra seed, up to +0.24)
+        val seedBoost = if (!candidate.seedTitle.isNullOrBlank() || candidate.seedTitles.isNotEmpty()) 0.25 else 0.0
+        val crossSeedBoost = ((candidate.seedMatchCount - 1).coerceIn(0, 3)) * 0.08
+
+        // Gemini AI personalized recommendation bonus
+        val aiBoost = if (!candidate.aiReason.isNullOrBlank()) 0.18 else 0.0
 
         // Negative feedback penalty (capped at 0.25)
         val negativePenalty = (totalPenalty * 0.15).coerceAtMost(0.25)
@@ -77,7 +81,9 @@ class RecommendationScorer {
             (chapterScore * 0.10) +
             (matchBreadthScore * 0.15) +
             formatBoost +
-            seedBoost -
+            seedBoost +
+            crossSeedBoost +
+            aiBoost -
             negativePenalty
 
         val finalScore = rawFinalScore.coerceIn(0.20, 0.99)
@@ -90,12 +96,20 @@ class RecommendationScorer {
             .take(3)
 
         val reasons = mutableListOf<String>()
-        if (!candidate.seedTitle.isNullOrBlank()) {
+        if (!candidate.aiReason.isNullOrBlank()) {
+            reasons.add(candidate.aiReason)
+        }
+        if (candidate.seedMatchCount >= 2) {
+            val seedList = candidate.seedTitles.take(2).joinToString(", ")
+            reasons.add(
+                "Independently recommended by ${candidate.seedMatchCount} series you loved ($seedList).",
+            )
+        } else if (!candidate.seedTitle.isNullOrBlank()) {
             reasons.add("Community-voted top recommendation for readers of ${candidate.seedTitle}.")
         }
         if (topMatchedTags.isNotEmpty()) {
             reasons.add("Matches your reading preference for ${topMatchedTags.joinToString(", ")}.")
-        } else if (candidate.seedTitle.isNullOrBlank()) {
+        } else if (candidate.seedTitle.isNullOrBlank() && candidate.aiReason.isNullOrBlank()) {
             reasons.add("Highly rated discovery matching trending reader favorites.")
         }
 
@@ -143,7 +157,7 @@ class RecommendationScorer {
             externalUrl = candidate.externalUrl,
             provider = candidate.provider,
             isInLibrary = inLibrary,
-            seedMangaTitle = candidate.seedTitle,
+            seedMangaTitle = candidate.seedTitle ?: candidate.seedTitles.firstOrNull(),
             countryOfOrigin = candidate.countryOfOrigin,
         )
     }

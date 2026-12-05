@@ -15,8 +15,13 @@ data class ForYouState(
     val selectedRecommendation: Recommendation? = null,
     val dismissedCount: Int = 0,
     val showProfileDialog: Boolean = false,
+    val showGeminiSettingsDialog: Boolean = false,
+    val isGeminiEnabled: Boolean = true,
+    val geminiApiKey: String = "",
     val errorMessage: String? = null,
 ) {
+    val isGeminiActive: Boolean
+        get() = isGeminiEnabled && geminiApiKey.isNotBlank()
     val filteredRecommendations: List<Recommendation>
         get() = recommendations.filter { rec ->
             val formatOk = selectedFormatFilter.isNullOrBlank() ||

@@ -24,5 +24,8 @@ fun ForYouTab() {
         onMarkNotInterested = viewModel::markNotInterested,
         onToggleProfileDialog = viewModel::setShowProfileDialog,
         onClearDismissed = viewModel::clearDismissed,
+        onToggleGeminiSettingsDialog = viewModel::setShowGeminiSettingsDialog,
+        onSaveGeminiSettings = viewModel::saveGeminiSettings,
+        onClearGeminiKey = viewModel::clearGeminiApiKey,
     )
 }

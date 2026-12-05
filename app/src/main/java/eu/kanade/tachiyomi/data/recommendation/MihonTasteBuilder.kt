@@ -174,7 +174,7 @@ class MihonTasteBuilder(
             .take(15)
 
         // Identify top engaged and loved series to form a seed pool (top 20) for collaborative rotation
-        val seedPool = library
+        val scoredLibrary = library
             .map { item ->
                 val manga = item.manga
                 val total = item.totalChapters.coerceAtLeast(0)
@@ -184,6 +184,9 @@ class MihonTasteBuilder(
                 val bestScore = mangaTracks.mapNotNull { t ->
                     t.score.takeIf { it > 0.0 }?.let { if (it > 10.0) it / 10.0 else it }
                 }.maxOrNull()
+                val isDropped = mangaTracks.any { it.status == TRACK_STATUS_DROPPED } ||
+                    (read > 0 && total >= 10 && completionRatio < 0.15) ||
+                    (bestScore != null && bestScore <= 4.5)
 
                 var engagementScore = 0.0
                 if (manga.favorite) engagementScore += 6.0
@@ -192,20 +195,27 @@ class MihonTasteBuilder(
                 if (read >= 10) engagementScore += 3.0
                 if (read >= 30) engagementScore += 3.0
                 if (bestScore != null && bestScore >= 8.0) engagementScore += 5.0
-                if (mangaTracks.any { it.status == TRACK_STATUS_DROPPED } ||
-                    (bestScore != null && bestScore <= 4.5)
-                ) {
+                if (isDropped) {
                     engagementScore -= 6.0
                 }
 
-                item to engagementScore
+                Triple(cleanTitleForSearch(manga.title), engagementScore, isDropped)
             }
-            .filter { it.second > 1.0 }
+            .filter { it.first.isNotBlank() }
+
+        val seedPool = scoredLibrary
+            .filter { it.second > 1.0 && !it.third }
             .sortedByDescending { it.second }
-            .map { cleanTitleForSearch(it.first.manga.title) }
-            .filter { it.isNotBlank() }
+            .map { it.first }
             .distinct()
             .take(20)
+
+        val droppedDisplayTitles = scoredLibrary
+            .filter { it.third }
+            .sortedBy { it.second }
+            .map { it.first }
+            .distinct()
+            .take(5)
 
         return TasteProfile(
             tagWeights = normalizedTags,
@@ -215,6 +225,8 @@ class MihonTasteBuilder(
             topTags = topTags,
             topFavoriteTitles = seedPool.take(6),
             seedPool = seedPool,
+            lovedDisplayTitles = seedPool.take(15),
+            droppedDisplayTitles = droppedDisplayTitles,
             completedMangaTitles = completedTitles,
             libraryMangaTitles = libraryTitles,
             trackedAniListIds = trackedAniListIds,
