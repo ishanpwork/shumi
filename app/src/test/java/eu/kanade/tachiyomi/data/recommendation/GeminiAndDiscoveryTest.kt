@@ -233,7 +233,7 @@ class GeminiAndDiscoveryTest {
 
         multiAiScore.score shouldBeGreaterThan singleScore.score
         multiAiScore.reasons.first() shouldBe "Blends quiet wonder with tight mysteries."
-        multiAiScore.reasons.any { it.contains("3 favorites") } shouldBe true
+        multiAiScore.reasons.any { it.contains("3 series you loved") } shouldBe true
     }
 
     @Test

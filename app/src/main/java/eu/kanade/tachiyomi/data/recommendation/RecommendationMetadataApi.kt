@@ -209,6 +209,13 @@ class RecommendationMetadataApi(
                 } else {
                     val combinedSeeds = (existing.seedTitles + incomingSeeds).distinct()
                     results[idKey] = existing.copy(
+                        coverUrl = existing.coverUrl ?: candidate.coverUrl,
+                        synopsis = existing.synopsis ?: candidate.synopsis,
+                        rating = existing.rating ?: candidate.rating,
+                        chapterCount = existing.chapterCount ?: candidate.chapterCount,
+                        countryOfOrigin = existing.countryOfOrigin ?: candidate.countryOfOrigin,
+                        genres = (existing.genres + candidate.genres).distinct(),
+                        tags = (existing.tags + candidate.tags).distinct(),
                         seedTitle = existing.seedTitle ?: candidate.seedTitle,
                         seedTitles = combinedSeeds,
                         seedMatchCount = combinedSeeds.size.coerceAtLeast(1),
