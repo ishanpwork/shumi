@@ -31,21 +31,21 @@ class RecommendationScorer {
             }
         }
 
-        // Tag matching score (45% weight)
+        // Tag matching score (35% weight)
         val tagScore = if (matchedSignificantTags.isNotEmpty()) {
             (accumulatedTagWeight / (matchedSignificantTags.size.coerceAtLeast(1))).coerceIn(0.0, 1.0)
         } else {
             0.15
         }
 
-        // Quality rating boost (20% weight)
+        // Quality rating boost (25% weight)
         val normalizedRating = when {
             candidate.rating != null && candidate.rating > 10.0 -> (candidate.rating / 100.0).coerceIn(0.0, 1.0)
             candidate.rating != null -> (candidate.rating / 10.0).coerceIn(0.0, 1.0)
             else -> 0.70 // Neutral baseline
         }
 
-        // Catalog depth boost (15% weight)
+        // Catalog depth boost (10% weight)
         val chapterScore = when {
             candidate.chapterCount != null && candidate.chapterCount >= 50 -> 1.0
             candidate.chapterCount != null && candidate.chapterCount >= 20 -> 0.7

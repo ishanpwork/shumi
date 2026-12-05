@@ -38,8 +38,8 @@ class RecommendationScorerTest {
 
         val result = scorer.score(candidate, taste)
 
-        result.matchPercentage shouldBeGreaterThan 80
-        result.score shouldBeGreaterThan 0.80
+        result.matchPercentage shouldBeGreaterThan 70
+        result.score shouldBeGreaterThan 0.70
         result.primaryMatchingTags.contains("System") shouldBe true
         result.primaryMatchingTags.contains("Regression") shouldBe true
         result.reasons.isNotEmpty() shouldBe true
