@@ -204,10 +204,6 @@ class ForYouViewModel(
         }
     }
 
-    fun setShowProfileDialog(show: Boolean) {
-        _state.update { it.copy(showProfileDialog = show) }
-    }
-
     fun setShowGeminiSettingsDialog(show: Boolean) {
         _state.update { it.copy(showGeminiSettingsDialog = show) }
     }
