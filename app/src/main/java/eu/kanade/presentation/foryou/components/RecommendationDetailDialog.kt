@@ -36,8 +36,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Close
-import mihon.icons.materialsymbols.rounded.Done
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.recommendation.model.Recommendation
 
@@ -260,7 +260,7 @@ fun RecommendationDetailDialog(
                 ) {
                     TextButton(onClick = onMarkAsRead) {
                         Icon(
-                            imageVector = MaterialSymbols.Rounded.Done,
+                            imageVector = MaterialSymbols.Rounded.Check,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
