@@ -129,4 +129,87 @@ class MihonTasteBuilderTest {
         profile.libraryMangaTitles.contains("towerofgod") shouldBe true
         profile.libraryMangaTitles.contains("beginningaftertheend") shouldBe true
     }
+
+    @Test
+    fun `computes formatWeights and tracker score adjustments`() = runTest {
+        val manhwa = Manga.create().copy(
+            id = 30L,
+            title = "Solo Max-Level Newbie",
+            genre = listOf("Manhwa", "Action", "Fantasy"),
+            favoriteAt = Instant.fromEpochMilliseconds(1000L),
+        )
+        val droppedManga = Manga.create().copy(
+            id = 31L,
+            title = "Dropped Romance",
+            genre = listOf("Manga", "Romance"),
+            favoriteAt = Instant.fromEpochMilliseconds(500L),
+        )
+        coEvery { getLibraryManga.await() } returns listOf(
+            LibraryManga(
+                manga = manhwa,
+                categories = emptyList(),
+                totalChapters = 100L,
+                readCount = 80L,
+                bookmarkCount = 2L,
+                latestUpload = null,
+                chapterFetchedAt = null,
+                lastRead = null,
+            ),
+            LibraryManga(
+                manga = droppedManga,
+                categories = emptyList(),
+                totalChapters = 50L,
+                readCount = 2L,
+                bookmarkCount = 0L,
+                latestUpload = null,
+                chapterFetchedAt = null,
+                lastRead = null,
+            ),
+        )
+        coEvery { mangaRepository.getReadMangaNotInLibrary() } returns emptyList()
+        coEvery { mangaRepository.getFavorites() } returns emptyList()
+        every { historyRepository.getHistory("") } returns flowOf(emptyList())
+        every { trackRepository.getTracksAsFlow() } returns flowOf(
+            listOf(
+                Track(
+                    id = 10L,
+                    mangaId = 30L,
+                    trackerId = 1L,
+                    remoteId = 200L,
+                    libraryId = null,
+                    title = "Solo Max-Level Newbie",
+                    lastChapterRead = 80.0,
+                    totalChapters = 100L,
+                    status = 1L,
+                    score = 9.0,
+                    remoteUrl = "",
+                    startDate = null,
+                    finishDate = null,
+                    private = false,
+                ),
+                Track(
+                    id = 11L,
+                    mangaId = 31L,
+                    trackerId = 1L,
+                    remoteId = 201L,
+                    libraryId = null,
+                    title = "Dropped Romance",
+                    lastChapterRead = 2.0,
+                    totalChapters = 50L,
+                    status = 4L,
+                    score = 3.0,
+                    remoteUrl = "",
+                    startDate = null,
+                    finishDate = null,
+                    private = false,
+                ),
+            ),
+        )
+
+        val profile = tasteBuilder.buildTasteProfile()
+
+        profile.formatWeights["KR"] shouldBe 1.0
+        profile.seedPool.contains("Solo Max-Level Newbie") shouldBe true
+        profile.seedPool.contains("Dropped Romance") shouldBe false
+    }
 }

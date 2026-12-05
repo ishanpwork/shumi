@@ -18,9 +18,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,14 +32,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
+import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Block
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.recommendation.model.Recommendation
 
@@ -48,7 +54,10 @@ fun RecommendationDetailDialog(
     onDismissRequest: () -> Unit,
     onSearchInSources: () -> Unit,
     onMarkAsRead: () -> Unit = {},
+    onNotInterested: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+
     Dialog(onDismissRequest = onDismissRequest) {
         Surface(
             shape = RoundedCornerShape(16.dp),
@@ -130,7 +139,6 @@ fun RecommendationDetailDialog(
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        // Match Score
                         val badgeColor = when {
                             recommendation.matchPercentage >= 85 -> Color(0xFF2E7D32)
                             recommendation.matchPercentage >= 70 -> Color(0xFF1565C0)
@@ -144,9 +152,27 @@ fun RecommendationDetailDialog(
                             fontSize = 13.sp,
                         )
 
-                        recommendation.status?.let { status ->
+                        val originName = when (recommendation.countryOfOrigin) {
+                            "KR" -> "Korean Manhwa"
+                            "CN" -> "Chinese Manhua"
+                            "JP" -> "Japanese Manga"
+                            else -> null
+                        }
+                        if (originName != null) {
                             Text(
-                                text = "Status: ${status.replaceFirstChar { it.uppercase() }}",
+                                text = originName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        recommendation.status?.let { status ->
+                            val formattedStatus = status
+                                .lowercase()
+                                .replace("_", " ")
+                                .replaceFirstChar { it.uppercase() }
+                            Text(
+                                text = "Status: $formattedStatus",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -250,13 +276,15 @@ fun RecommendationDetailDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Actions
-                Row(
+                // Feedback & External Link Row
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     TextButton(onClick = onMarkAsRead) {
                         Icon(
@@ -268,25 +296,57 @@ fun RecommendationDetailDialog(
                         Text("Already Read")
                     }
 
-                    Row {
-                        TextButton(onClick = onDismissRequest) {
-                            Text("Close")
-                        }
+                    TextButton(onClick = onNotInterested) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Block,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Not Interested")
+                    }
 
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Button(
-                            onClick = onSearchInSources,
-                            shape = RoundedCornerShape(8.dp),
-                        ) {
+                    recommendation.externalUrl?.let { url ->
+                        TextButton(onClick = { context.openInBrowser(url) }) {
                             Icon(
-                                imageVector = MaterialSymbols.Rounded.Search,
+                                imageVector = MaterialSymbols.Rounded.Info,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Search in Sources")
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Open ${recommendation.provider}")
                         }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Primary Actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = onDismissRequest,
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text("Close")
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Button(
+                        onClick = onSearchInSources,
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Search in Sources")
                     }
                 }
             }

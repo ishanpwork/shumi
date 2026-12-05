@@ -13,14 +13,15 @@ class RecommendationScorer {
     fun score(
         candidate: CandidateManga,
         taste: TasteProfile,
+        negativeTagPenalties: Map<String, Double> = emptyMap(),
     ): Recommendation {
         val candidateTags = (candidate.tags + candidate.genres).distinct()
         var accumulatedTagWeight = 0.0
+        var totalPenalty = 0.0
         val matchedSignificantTags = mutableListOf<Pair<String, Double>>()
 
         candidateTags.forEach { rawTag ->
             val tag = rawTag.trim()
-            // Check direct match or lowercase match
             val weight = taste.tagWeights[tag]
                 ?: taste.tagWeights.entries.firstOrNull { it.key.equals(tag, ignoreCase = true) }?.value
                 ?: 0.0
@@ -28,6 +29,11 @@ class RecommendationScorer {
             if (weight > 0.25) {
                 accumulatedTagWeight += weight
                 matchedSignificantTags.add(tag to weight)
+            }
+
+            val penalty = negativeTagPenalties[tag.lowercase()] ?: 0.0
+            if (penalty > 0.0) {
+                totalPenalty += penalty
             }
         }
 
@@ -55,15 +61,24 @@ class RecommendationScorer {
         // Breadth bonus for multiple strong trope matches (15% weight)
         val matchBreadthScore = (matchedSignificantTags.size / 4.0).coerceIn(0.0, 1.0)
 
+        // Format affinity bonus (up to +0.08 when user has clear KR/JP/CN preference)
+        val originAffinity = candidate.countryOfOrigin?.let { taste.formatWeights[it] } ?: 0.0
+        val formatBoost = if (taste.formatWeights.isNotEmpty()) originAffinity * 0.08 else 0.0
+
         // Seed title boost (+25% when directly recommended from a user's favorite/completed manga)
         val seedBoost = if (!candidate.seedTitle.isNullOrBlank()) 0.25 else 0.0
+
+        // Negative feedback penalty (capped at 0.25)
+        val negativePenalty = (totalPenalty * 0.15).coerceAtMost(0.25)
 
         // Combined deterministic score
         val rawFinalScore = (tagScore * 0.35) +
             (normalizedRating * 0.25) +
             (chapterScore * 0.10) +
             (matchBreadthScore * 0.15) +
-            seedBoost
+            formatBoost +
+            seedBoost -
+            negativePenalty
 
         val finalScore = rawFinalScore.coerceIn(0.20, 0.99)
         val matchPct = (finalScore * 100).toInt()
@@ -84,8 +99,21 @@ class RecommendationScorer {
             reasons.add("Highly rated discovery matching trending reader favorites.")
         }
 
+        if (originAffinity >= 0.65) {
+            val label = when (candidate.countryOfOrigin) {
+                "KR" -> "Korean Manhwa"
+                "CN" -> "Chinese Manhua"
+                "JP" -> "Japanese Manga"
+                else -> null
+            }
+            if (label != null) {
+                reasons.add("Matches your reading preference for $label.")
+            }
+        }
+
         candidate.rating?.let { r ->
-            val displayRating = if (r > 10) String.format("%.1f", r / 10.0) else String.format("%.1f", r)
+            val normalizedTen = if (r > 10) r / 10.0 else r
+            val displayRating = String.format("%.1f", normalizedTen)
             reasons.add("Rated $displayRating / 10 by community readers.")
         }
 
@@ -113,6 +141,7 @@ class RecommendationScorer {
             provider = candidate.provider,
             isInLibrary = inLibrary,
             seedMangaTitle = candidate.seedTitle,
+            countryOfOrigin = candidate.countryOfOrigin,
         )
     }
 }

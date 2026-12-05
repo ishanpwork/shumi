@@ -8,6 +8,7 @@ import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.recommendation.model.TasteProfile
+import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.track.repository.TrackRepository
 import java.time.Instant
 
@@ -25,8 +26,24 @@ class MihonTasteBuilder(
         val tagWeights = mutableMapOf<String, Double>()
         val genreWeights = mutableMapOf<String, Double>()
         val authorWeights = mutableMapOf<String, Double>()
+        val formatRawWeights = mutableMapOf<String, Double>()
         val completedTitles = mutableSetOf<String>()
         val libraryTitles = mutableSetOf<String>()
+
+        // Load tracked entries up front so scores/statuses enrich both exclusions and taste weights
+        val tracks = try {
+            trackRepository.getTracksAsFlow().firstOrNull() ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val tracksByMangaId: Map<Long, List<Track>> = tracks.groupBy { it.mangaId }
+
+        for (track in tracks) {
+            libraryTitles.addAll(TitleNormalizer.extractVariants(track.title))
+            if (track.status == TRACK_STATUS_COMPLETED) {
+                completedTitles.addAll(TitleNormalizer.extractVariants(track.title))
+            }
+        }
 
         // 1. Process Library Manga
         for (item in library) {
@@ -47,27 +64,49 @@ class MihonTasteBuilder(
                 else -> 0.25 // Added but unread or just started
             }
 
-            // Bookmark boost (strong intentional interest)
             if (item.hasBookmarks) {
                 weight += 0.20
             }
-
-            // Favorite boost
             if (manga.favorite) {
                 weight += 0.15
             }
 
-            // Mark as completed
-            if (completionRatio >= 0.85 && total >= 5) {
+            // Enrich with tracker score / dropped / completed status
+            val mangaTracks = tracksByMangaId[manga.id].orEmpty()
+            val bestScore = mangaTracks.mapNotNull { t ->
+                t.score.takeIf { it > 0.0 }?.let { if (it > 10.0) it / 10.0 else it }
+            }.maxOrNull()
+            if (bestScore != null) {
+                when {
+                    bestScore >= 8.0 -> weight += 0.35
+                    bestScore <= 4.5 -> weight -= 0.30
+                }
+            }
+            if (mangaTracks.any { it.status == TRACK_STATUS_DROPPED }) {
+                weight -= 0.30
+            }
+            if ((completionRatio >= 0.85 && total >= 5) ||
+                mangaTracks.any { it.status == TRACK_STATUS_COMPLETED }
+            ) {
                 completedTitles.addAll(TitleNormalizer.extractVariants(manga.title))
             }
 
-            // Parse genres / tags
+            // Parse genres / tags and infer format preference (KR / JP / CN)
+            var inferredOrigin: String? = null
             manga.genre?.forEach { rawGenre ->
                 val clean = rawGenre.trim()
                 if (clean.isNotBlank()) {
                     tagWeights[clean] = (tagWeights[clean] ?: 0.0) + weight
                     genreWeights[clean] = (genreWeights[clean] ?: 0.0) + weight
+
+                    if (inferredOrigin == null) {
+                        inferredOrigin = inferOriginFromGenre(clean)
+                    }
+                }
+            }
+            inferredOrigin?.let { origin ->
+                if (weight > 0.0) {
+                    formatRawWeights[origin] = (formatRawWeights[origin] ?: 0.0) + weight
                 }
             }
 
@@ -104,15 +143,7 @@ class MihonTasteBuilder(
             }
         } catch (_: Exception) {}
 
-        // 5. Tracked manga (AniList, MyAnimeList, Kitsu, etc.)
-        try {
-            val tracks = trackRepository.getTracksAsFlow().firstOrNull() ?: emptyList()
-            for (track in tracks) {
-                libraryTitles.addAll(TitleNormalizer.extractVariants(track.title))
-            }
-        } catch (_: Exception) {}
-
-        // Normalize tag weights to [0.0 .. 1.0]
+        // Normalize weights to [0.0 .. 1.0]
         val maxTagWeight = (tagWeights.values.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
         val normalizedTags = tagWeights.mapValues { (_, score) ->
             (score / maxTagWeight).coerceIn(0.0, 1.0)
@@ -123,19 +154,28 @@ class MihonTasteBuilder(
             (score / maxGenreWeight).coerceIn(0.0, 1.0)
         }
 
+        val maxFormatWeight = (formatRawWeights.values.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
+        val normalizedFormats = formatRawWeights.mapValues { (_, score) ->
+            (score / maxFormatWeight).coerceIn(0.0, 1.0)
+        }
+
         val topTags = normalizedTags.entries
             .filter { it.value >= 0.35 }
             .sortedByDescending { it.value }
             .map { it.key }
             .take(15)
 
-        // Identify user's top engaged and loved titles to seed collaborative recommendations
-        val topFavoriteTitles = library
+        // Identify top engaged and loved series to form a seed pool (top 20) for collaborative rotation
+        val seedPool = library
             .map { item ->
                 val manga = item.manga
                 val total = item.totalChapters.coerceAtLeast(0)
                 val read = item.readCount.coerceAtLeast(0)
                 val completionRatio = if (total > 0) read.toDouble() / total.toDouble() else 0.0
+                val mangaTracks = tracksByMangaId[manga.id].orEmpty()
+                val bestScore = mangaTracks.mapNotNull { t ->
+                    t.score.takeIf { it > 0.0 }?.let { if (it > 10.0) it / 10.0 else it }
+                }.maxOrNull()
 
                 var engagementScore = 0.0
                 if (manga.favorite) engagementScore += 6.0
@@ -143,6 +183,12 @@ class MihonTasteBuilder(
                 engagementScore += completionRatio * 5.0
                 if (read >= 10) engagementScore += 3.0
                 if (read >= 30) engagementScore += 3.0
+                if (bestScore != null && bestScore >= 8.0) engagementScore += 5.0
+                if (mangaTracks.any { it.status == TRACK_STATUS_DROPPED } ||
+                    (bestScore != null && bestScore <= 4.5)
+                ) {
+                    engagementScore -= 6.0
+                }
 
                 item to engagementScore
             }
@@ -151,14 +197,16 @@ class MihonTasteBuilder(
             .map { cleanTitleForSearch(it.first.manga.title) }
             .filter { it.isNotBlank() }
             .distinct()
-            .take(6)
+            .take(20)
 
         return TasteProfile(
             tagWeights = normalizedTags,
             genreWeights = normalizedGenres,
             authorWeights = authorWeights,
+            formatWeights = normalizedFormats,
             topTags = topTags,
-            topFavoriteTitles = topFavoriteTitles,
+            topFavoriteTitles = seedPool.take(6),
+            seedPool = seedPool,
             completedMangaTitles = completedTitles,
             libraryMangaTitles = libraryTitles,
             dislikedMangaTitles = emptySet(),
@@ -167,7 +215,22 @@ class MihonTasteBuilder(
         )
     }
 
+    private fun inferOriginFromGenre(genre: String): String? {
+        val lower = genre.lowercase()
+        return when {
+            lower.contains("manhwa") || lower.contains("webtoon") || lower.contains("long strip") -> "KR"
+            lower.contains("manhua") || lower.contains("wuxia") || lower.contains("cultivation") -> "CN"
+            lower == "manga" -> "JP"
+            else -> null
+        }
+    }
+
     fun cleanTitleForSearch(title: String): String {
         return TitleNormalizer.clean(title)
+    }
+
+    companion object {
+        private const val TRACK_STATUS_COMPLETED = 2L
+        private const val TRACK_STATUS_DROPPED = 4L
     }
 }

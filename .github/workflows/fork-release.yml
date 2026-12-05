@@ -43,8 +43,8 @@ jobs:
       - name: Run checks & unit tests
         run: ./gradlew spotlessCheck testDebugUnitTest verifySqlDelightMigration
 
-      - name: Build Standard & Arm64 APKs
-        run: ./gradlew assembleRelease -Pdist=ci -Pinclude-telemetry=false -Penable-updater=true
+      - name: Build Arm64 Release APK
+        run: ./gradlew assembleRelease -Pdist=ci -Pinclude-telemetry=false -Penable-updater=true -Pabi=arm64-v8a
 
       - name: Rename and Package APKs
         id: find_apks

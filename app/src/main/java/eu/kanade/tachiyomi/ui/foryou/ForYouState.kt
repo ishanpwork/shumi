@@ -11,18 +11,26 @@ data class ForYouState(
     val recommendations: List<Recommendation> = emptyList(),
     val tasteProfile: TasteProfile? = null,
     val selectedTagFilter: String? = null,
+    val selectedFormatFilter: String? = null,
     val selectedRecommendation: Recommendation? = null,
+    val dismissedCount: Int = 0,
+    val showProfileDialog: Boolean = false,
     val errorMessage: String? = null,
 ) {
     val filteredRecommendations: List<Recommendation>
-        get() = if (selectedTagFilter.isNullOrBlank()) {
-            recommendations
-        } else {
-            recommendations.filter { rec ->
+        get() = recommendations.filter { rec ->
+            val formatOk = selectedFormatFilter.isNullOrBlank() ||
+                rec.countryOfOrigin.equals(selectedFormatFilter, ignoreCase = true)
+            val tagOk = selectedTagFilter.isNullOrBlank() ||
                 rec.seedMangaTitle?.equals(selectedTagFilter, ignoreCase = true) == true ||
-                    rec.primaryMatchingTags.any { it.equals(selectedTagFilter, ignoreCase = true) } ||
-                    rec.allTags.any { it.equals(selectedTagFilter, ignoreCase = true) }
-            }
+                rec.primaryMatchingTags.any { it.equals(selectedTagFilter, ignoreCase = true) } ||
+                rec.allTags.any { it.equals(selectedTagFilter, ignoreCase = true) }
+            formatOk && tagOk
+        }
+
+    val availableFormats: List<String>
+        get() = listOf("KR", "JP", "CN").filter { code ->
+            recommendations.any { it.countryOfOrigin == code }
         }
 
     val availableSeeds: List<String>

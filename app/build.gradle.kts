@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.mihon.shumiapp"
 
-        versionCode = 43
-        versionName = "0.23.0"
+        versionCode = 44
+        versionName = "0.23.1"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -136,12 +136,17 @@ android {
         getByName("benchmark").res.directories.add("src/debug/res")
     }
 
+    val abiFilter = providers.gradleProperty("abi").orNull
     splits {
         abi {
             isEnable = true
-            isUniversalApk = true
+            isUniversalApk = abiFilter == null
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            if (abiFilter != null) {
+                include(*abiFilter.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray())
+            } else {
+                include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            }
         }
     }
 

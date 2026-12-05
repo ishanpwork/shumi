@@ -17,4 +17,5 @@ data class Recommendation(
     val provider: String = "MangaBaka",
     val isInLibrary: Boolean = false,
     val seedMangaTitle: String? = null,
+    val countryOfOrigin: String? = null,
 )

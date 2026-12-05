@@ -144,11 +144,33 @@ fun RecommendationCard(
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Close,
-                            contentDescription = "Dismiss",
+                            contentDescription = "Not interested",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier.size(16.dp),
                         )
                     }
+                }
+
+                val originLabel = when (recommendation.countryOfOrigin) {
+                    "KR" -> "Manhwa"
+                    "CN" -> "Manhua"
+                    "JP" -> "Manga"
+                    else -> null
+                }
+                val statusLabel = recommendation.status
+                    ?.lowercase()
+                    ?.replace("_", " ")
+                    ?.replaceFirstChar { it.uppercase() }
+                val subtitleMeta = listOfNotNull(originLabel, statusLabel).joinToString(" • ")
+                if (subtitleMeta.isNotBlank()) {
+                    Text(
+                        text = subtitleMeta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
 
                 // Matching tags chips

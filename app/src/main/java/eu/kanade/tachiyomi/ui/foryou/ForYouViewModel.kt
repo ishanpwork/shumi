@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.ui.foryou
 
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -31,6 +34,8 @@ class ForYouViewModel(
     private val _state = MutableStateFlow(ForYouState())
     val state: StateFlow<ForYouState> = _state.asStateFlow()
 
+    val snackbarHostState = SnackbarHostState()
+
     init {
         loadRecommendations(forceRefresh = false)
     }
@@ -52,6 +57,7 @@ class ForYouViewModel(
             try {
                 val taste = tasteBuilder.buildTasteProfile()
                 val recs = getRecommendations.await(forceRefresh)
+                val dismissedCount = getRecommendations.getDismissedCount()
 
                 _state.update {
                     it.copy(
@@ -59,6 +65,7 @@ class ForYouViewModel(
                         isRefreshing = false,
                         recommendations = recs,
                         tasteProfile = taste,
+                        dismissedCount = dismissedCount,
                         errorMessage = null,
                     )
                 }
@@ -82,17 +89,54 @@ class ForYouViewModel(
         }
     }
 
+    fun selectFormatFilter(format: String?) {
+        _state.update {
+            val newFilter = if (it.selectedFormatFilter == format) null else format
+            it.copy(selectedFormatFilter = newFilter)
+        }
+    }
+
+    fun setShowProfileDialog(show: Boolean) {
+        _state.update { it.copy(showProfileDialog = show) }
+    }
+
     fun selectRecommendation(recommendation: Recommendation?) {
         _state.update { it.copy(selectedRecommendation = recommendation) }
     }
 
-    fun dismissRecommendation(recommendation: Recommendation) {
+    fun markAsAlreadyRead(recommendation: Recommendation) {
+        dismissWithUndo(
+            recommendation = recommendation,
+            message = "Marked \"${recommendation.title}\" as already read",
+        ) {
+            getRecommendations.markAsAlreadyRead(recommendation)
+        }
+    }
+
+    fun markNotInterested(recommendation: Recommendation) {
+        dismissWithUndo(
+            recommendation = recommendation,
+            message = "Hid \"${recommendation.title}\"",
+        ) {
+            getRecommendations.markNotInterested(recommendation)
+        }
+    }
+
+    private fun dismissWithUndo(
+        recommendation: Recommendation,
+        message: String,
+        persistAction: suspend () -> Unit,
+    ) {
         viewModelScope.launch {
-            getRecommendations.dismiss(recommendation.title)
+            val previousIndex = _state.value.recommendations.indexOfFirst { it.id == recommendation.id }
+            persistAction()
+            val updatedCount = getRecommendations.getDismissedCount()
+
             _state.update { current ->
                 val updated = current.recommendations.filterNot { it.id == recommendation.id }
                 current.copy(
                     recommendations = updated,
+                    dismissedCount = updatedCount,
                     selectedRecommendation = if (current.selectedRecommendation?.id == recommendation.id) {
                         null
                     } else {
@@ -100,12 +144,41 @@ class ForYouViewModel(
                     },
                 )
             }
+
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                getRecommendations.undoDismiss(recommendation)
+                val restoredCount = getRecommendations.getDismissedCount()
+                _state.update { current ->
+                    val list = current.recommendations.toMutableList()
+                    val insertAt = if (previousIndex in 0..list.size) previousIndex else list.size
+                    if (list.none { it.id == recommendation.id }) {
+                        list.add(insertAt, recommendation)
+                    }
+                    current.copy(
+                        recommendations = list,
+                        dismissedCount = restoredCount,
+                    )
+                }
+            }
         }
     }
 
-    fun likeRecommendation(recommendation: Recommendation) {
+    fun clearDismissed() {
         viewModelScope.launch {
-            getRecommendations.like(recommendation.title)
+            getRecommendations.clearDismissed()
+            _state.update {
+                it.copy(
+                    dismissedCount = 0,
+                    showProfileDialog = false,
+                )
+            }
+            loadRecommendations(forceRefresh = true)
         }
     }
 

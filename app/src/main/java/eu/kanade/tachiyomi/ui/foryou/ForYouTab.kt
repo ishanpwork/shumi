@@ -14,10 +14,15 @@ fun ForYouTab() {
 
     ForYouScreen(
         state = state,
+        snackbarHostState = viewModel.snackbarHostState,
         onRefresh = viewModel::refresh,
         onSelectTagFilter = viewModel::selectTagFilter,
+        onSelectFormatFilter = viewModel::selectFormatFilter,
         onSelectRecommendation = viewModel::selectRecommendation,
         onSearchInSources = { rec -> viewModel.searchInSources(rec, navigator) },
-        onDismissRecommendation = viewModel::dismissRecommendation,
+        onMarkAsAlreadyRead = viewModel::markAsAlreadyRead,
+        onMarkNotInterested = viewModel::markNotInterested,
+        onToggleProfileDialog = viewModel::setShowProfileDialog,
+        onClearDismissed = viewModel::clearDismissed,
     )
 }

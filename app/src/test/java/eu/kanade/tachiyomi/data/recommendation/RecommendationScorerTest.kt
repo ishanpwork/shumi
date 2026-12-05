@@ -97,4 +97,25 @@ class RecommendationScorerTest {
         result.seedMangaTitle shouldBe "One Piece"
         result.reasons.any { it.contains("One Piece") } shouldBe true
     }
+
+    @Test
+    fun `applies format affinity boost and negative tag penalties`() {
+        val taste = TasteProfile(
+            tagWeights = mapOf("Action" to 0.8, "Fantasy" to 0.7),
+            formatWeights = mapOf("KR" to 1.0, "JP" to 0.2),
+        )
+        val manhwa = CandidateManga(
+            id = "2",
+            title = "Tower Climb",
+            tags = listOf("Action", "Fantasy"),
+            countryOfOrigin = "KR",
+            rating = 8.0,
+        )
+        val penalized = scorer.score(manhwa, taste, negativeTagPenalties = mapOf("fantasy" to 0.5))
+        val unpenalized = scorer.score(manhwa, taste)
+
+        unpenalized.countryOfOrigin shouldBe "KR"
+        unpenalized.reasons.any { it.contains("Korean Manhwa") } shouldBe true
+        unpenalized.score shouldBeGreaterThan penalized.score
+    }
 }
