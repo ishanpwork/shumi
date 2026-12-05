@@ -42,8 +42,11 @@ class ForYouViewModel(
     private fun loadRecommendations(forceRefresh: Boolean) {
         viewModelScope.launch {
             _state.update {
-                if (forceRefresh) it.copy(isRefreshing = true, errorMessage = null)
-                else it.copy(isLoading = true, errorMessage = null)
+                if (forceRefresh) {
+                    it.copy(isRefreshing = true, errorMessage = null)
+                } else {
+                    it.copy(isLoading = true, errorMessage = null)
+                }
             }
 
             try {
