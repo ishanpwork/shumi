@@ -4,35 +4,44 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Tag name for release (e.g. v1.0.0)'
+        description: 'Tag name for release (e.g. v0.23.0)'
         required: true
-        default: 'v1.0.0'
   push:
     tags:
       - 'v*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.inputs.tag_name || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
 
 jobs:
   build_and_release:
+    if: github.repository != 'mihonapp/mihon'
     name: Build & Release APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Set up JDK
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version-file: .github/.java-version
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Run checks & unit tests
+        run: ./gradlew spotlessCheck testDebugUnitTest verifySqlDelightMigration
 
       - name: Build Standard & Arm64 APKs
         run: ./gradlew assembleRelease -Pdist=ci -Pinclude-telemetry=false -Penable-updater=true
@@ -40,6 +49,7 @@ jobs:
       - name: Rename and Package APKs
         id: find_apks
         run: |
+          set -euo pipefail
           TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
           mkdir -p release_apks
           APK_DIR="app/build/outputs/apk/release"
@@ -50,18 +60,25 @@ jobs:
           [ -f "$APK_DIR/app-x86-release.apk" ] && cp "$APK_DIR/app-x86-release.apk" "release_apks/shumi-x86-${TAG}.apk"
           [ -f "$APK_DIR/app-x86_64-release.apk" ] && cp "$APK_DIR/app-x86_64-release.apk" "release_apks/shumi-x86_64-${TAG}.apk"
 
+          shopt -s nullglob
+          apks=(release_apks/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "No release APKs found in $APK_DIR"
+            exit 1
+          fi
           ls -la release_apks/
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
           name: "Shumi ${{ github.event.inputs.tag_name || github.ref_name }}"
           body: |
             ### Shumi (趣味) — Mihon with Personalized Reading Taste Engine
-            - Embedded "For You" tab powered by MangaBaka & AniList.
-            - Reading taste learning directly from local Mihon database.
-            - Automatic in-app updates supported via ishanpwork/shumi.
+            - Embedded "For You" tab powered by AniList recommendations & local taste learning.
+            - Shared Mihon storage folder with isolated package ID (`app.mihon.shumiapp`).
+            - Automatic in-app updates via `ishanpwork/shumi`.
           files: release_apks/*.apk
+          generate_release_notes: true
           draft: false
           prerelease: false

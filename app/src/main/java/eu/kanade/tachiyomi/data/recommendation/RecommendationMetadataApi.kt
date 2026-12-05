@@ -3,14 +3,13 @@ package eu.kanade.tachiyomi.data.recommendation
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
-import kotlinx.serialization.Serializable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -19,7 +18,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import logcat.LogPriority
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
-import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 
 data class CandidateManga(
@@ -56,10 +54,10 @@ class RecommendationMetadataApi(
         favoriteTitles: List<String>,
         keywords: List<String>,
         forceRefresh: Boolean = false,
-    ): List<CandidateManga> = withIOContext {
+    ): List<CandidateManga> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         if (!forceRefresh && cachedCandidates.isNotEmpty() && (now - lastFetchTimestamp) < cacheDurationMs) {
-            return@withIOContext cachedCandidates
+            return@withContext cachedCandidates
         }
 
         val results = mutableMapOf<String, CandidateManga>()
@@ -115,7 +113,7 @@ class RecommendationMetadataApi(
         }
 
         if (allCandidates.isEmpty() && cachedCandidates.isNotEmpty()) {
-            return@withIOContext cachedCandidates
+            return@withContext cachedCandidates
         }
 
         allCandidates
@@ -162,11 +160,12 @@ class RecommendationMetadataApi(
             }
         """.trimIndent()
 
-        val jsonBody = """{"query": ${Json.encodeToString(kotlinx.serialization.serializer(), query)}, "variables": {"search": ${Json.encodeToString(kotlinx.serialization.serializer(), title)}}}"""
+        val encodedQuery = Json.encodeToString(kotlinx.serialization.serializer(), query)
+        val encodedSearch = Json.encodeToString(kotlinx.serialization.serializer(), title)
+        val jsonBody = """{"query": $encodedQuery, "variables": {"search": $encodedSearch}}"""
         val mediaType = "application/json; charset=utf-8".toMediaType()
         val request = POST("https://graphql.anilist.co", body = jsonBody.toRequestBody(mediaType))
-        val response = client.newCall(request).awaitSuccess()
-        val bodyString = response.body?.string() ?: return emptyList()
+        val bodyString = client.newCall(request).awaitSuccess().use { it.body.string() }
 
         val parsed = json.parseToJsonElement(bodyString).jsonObject
         val mediaObj = parsed["data"]?.jsonObject?.get("Media")?.jsonObject ?: return emptyList()
@@ -175,25 +174,25 @@ class RecommendationMetadataApi(
         val items = mutableListOf<CandidateManga>()
         for (node in recNodes) {
             val recObj = node.jsonObject["mediaRecommendation"]?.jsonObject ?: continue
-            val id = recObj["id"]?.jsonPrimitive?.content ?: continue
+            val id = recObj["id"]?.jsonPrimitive?.contentOrNull ?: continue
             val titleObj = recObj["title"]?.jsonObject
-            val englishTitle = titleObj?.get("english")?.jsonPrimitive?.content
-            val romajiTitle = titleObj?.get("romaji")?.jsonPrimitive?.content
-            val nativeTitle = titleObj?.get("native")?.jsonPrimitive?.content
-            val synonyms = recObj["synonyms"]?.jsonArray?.mapNotNull { it.jsonPrimitive.content } ?: emptyList()
+            val englishTitle = titleObj?.get("english")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val romajiTitle = titleObj?.get("romaji")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val nativeTitle = titleObj?.get("native")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val synonyms = recObj["synonyms"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
             val recTitle = englishTitle ?: romajiTitle ?: nativeTitle ?: continue
 
             val altTitles = (listOfNotNull(englishTitle, romajiTitle, nativeTitle) + synonyms).distinct()
-            val synopsis = recObj["description"]?.jsonPrimitive?.content?.replace(Regex("<.*?>"), "")
-            val status = recObj["status"]?.jsonPrimitive?.content
+            val synopsis = recObj["description"]?.jsonPrimitive?.contentOrNull?.replace(Regex("<.*?>"), "")
+            val status = recObj["status"]?.jsonPrimitive?.contentOrNull
             val chapters = recObj["chapters"]?.jsonPrimitive?.intOrNull
             val meanScore = recObj["meanScore"]?.jsonPrimitive?.doubleOrNull
-            val coverUrl = recObj["coverImage"]?.jsonObject?.get("large")?.jsonPrimitive?.content
-            val origin = recObj["countryOfOrigin"]?.jsonPrimitive?.content
+            val coverUrl = recObj["coverImage"]?.jsonObject?.get("large")?.jsonPrimitive?.contentOrNull
+            val origin = recObj["countryOfOrigin"]?.jsonPrimitive?.contentOrNull
 
-            val genres = recObj["genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.content } ?: emptyList()
+            val genres = recObj["genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
             val tags = recObj["tags"]?.jsonArray?.mapNotNull {
-                it.jsonObject["name"]?.jsonPrimitive?.content
+                it.jsonObject["name"]?.jsonPrimitive?.contentOrNull
             } ?: emptyList()
 
             items.add(
@@ -248,11 +247,12 @@ class RecommendationMetadataApi(
             }
         """.trimIndent()
 
-        val jsonBody = """{"query": ${Json.encodeToString(kotlinx.serialization.serializer(), query)}, "variables": {"genres": ${Json.encodeToString(kotlinx.serialization.serializer(), genres)}}}"""
+        val encodedQuery = Json.encodeToString(kotlinx.serialization.serializer(), query)
+        val encodedGenres = Json.encodeToString(kotlinx.serialization.serializer(), genres)
+        val jsonBody = """{"query": $encodedQuery, "variables": {"genres": $encodedGenres}}"""
         val mediaType = "application/json; charset=utf-8".toMediaType()
         val request = POST("https://graphql.anilist.co", body = jsonBody.toRequestBody(mediaType))
-        val response = client.newCall(request).awaitSuccess()
-        val bodyString = response.body?.string() ?: return emptyList()
+        val bodyString = client.newCall(request).awaitSuccess().use { it.body.string() }
 
         val parsed = json.parseToJsonElement(bodyString).jsonObject
         val mediaArray = parsed["data"]?.jsonObject
@@ -295,8 +295,7 @@ class RecommendationMetadataApi(
         val jsonBody = """{"query": ${Json.encodeToString(kotlinx.serialization.serializer(), query)}}"""
         val mediaType = "application/json; charset=utf-8".toMediaType()
         val request = POST("https://graphql.anilist.co", body = jsonBody.toRequestBody(mediaType))
-        val response = client.newCall(request).awaitSuccess()
-        val bodyString = response.body?.string() ?: return emptyList()
+        val bodyString = client.newCall(request).awaitSuccess().use { it.body.string() }
 
         val parsed = json.parseToJsonElement(bodyString).jsonObject
         val mediaArray = parsed["data"]?.jsonObject
@@ -310,25 +309,25 @@ class RecommendationMetadataApi(
         val items = mutableListOf<CandidateManga>()
         for (elem in mediaArray) {
             val obj = elem.jsonObject
-            val id = obj["id"]?.jsonPrimitive?.content ?: continue
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
             val titleObj = obj["title"]?.jsonObject
-            val englishTitle = titleObj?.get("english")?.jsonPrimitive?.content
-            val romajiTitle = titleObj?.get("romaji")?.jsonPrimitive?.content
-            val nativeTitle = titleObj?.get("native")?.jsonPrimitive?.content
-            val synonyms = obj["synonyms"]?.jsonArray?.mapNotNull { it.jsonPrimitive.content } ?: emptyList()
+            val englishTitle = titleObj?.get("english")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val romajiTitle = titleObj?.get("romaji")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val nativeTitle = titleObj?.get("native")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val synonyms = obj["synonyms"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
             val title = englishTitle ?: romajiTitle ?: nativeTitle ?: continue
 
             val altTitles = (listOfNotNull(englishTitle, romajiTitle, nativeTitle) + synonyms).distinct()
-            val synopsis = obj["description"]?.jsonPrimitive?.content?.replace(Regex("<.*?>"), "")
-            val status = obj["status"]?.jsonPrimitive?.content
+            val synopsis = obj["description"]?.jsonPrimitive?.contentOrNull?.replace(Regex("<.*?>"), "")
+            val status = obj["status"]?.jsonPrimitive?.contentOrNull
             val chapters = obj["chapters"]?.jsonPrimitive?.intOrNull
             val meanScore = obj["meanScore"]?.jsonPrimitive?.doubleOrNull
-            val coverUrl = obj["coverImage"]?.jsonObject?.get("large")?.jsonPrimitive?.content
-            val origin = obj["countryOfOrigin"]?.jsonPrimitive?.content
+            val coverUrl = obj["coverImage"]?.jsonObject?.get("large")?.jsonPrimitive?.contentOrNull
+            val origin = obj["countryOfOrigin"]?.jsonPrimitive?.contentOrNull
 
-            val genres = obj["genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.content } ?: emptyList()
+            val genres = obj["genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
             val tags = obj["tags"]?.jsonArray?.mapNotNull {
-                it.jsonObject["name"]?.jsonPrimitive?.content
+                it.jsonObject["name"]?.jsonPrimitive?.contentOrNull
             } ?: emptyList()
 
             items.add(

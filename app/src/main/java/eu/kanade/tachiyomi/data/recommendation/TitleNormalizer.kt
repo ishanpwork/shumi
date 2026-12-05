@@ -13,7 +13,11 @@ object TitleNormalizer {
             .replace(Regex("\\{.*?\\}"), " ")
             .replace(Regex("【.*?】"), " ")
             .replace(
-                Regex("(?i)\\b(season\\s*\\d+|chapter\\s*\\d+|ch\\.\\s*\\d+|part\\s*\\d+|vol\\.?\\s*\\d+|webtoon|manhwa|manga|manhua|official|color|hd|raw|scanlation|scans|scan|comics|comic)\\b"),
+                Regex(
+                    "(?i)\\b(season\\s*\\d+|chapter\\s*\\d+|ch\\.\\s*\\d+|part\\s*\\d+|" +
+                        "vol\\.?\\s*\\d+|webtoon|manhwa|manga|manhua|official|color|hd|" +
+                        "raw|scanlation|scans|scan|comics|comic)\\b",
+                ),
                 " ",
             )
             .trim()

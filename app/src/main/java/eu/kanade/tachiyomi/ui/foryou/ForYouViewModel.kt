@@ -2,20 +2,20 @@ package eu.kanade.tachiyomi.ui.foryou
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cafe.adriel.voyager.navigator.Navigator
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.tachiyomi.data.recommendation.MihonTasteBuilder
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.core.navigation.GlobalSearchRoute
+import mihon.core.navigation.Navigator
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.recommendation.interactor.GetRecommendations
 import tachiyomi.domain.recommendation.model.Recommendation
@@ -90,7 +90,11 @@ class ForYouViewModel(
                 val updated = current.recommendations.filterNot { it.id == recommendation.id }
                 current.copy(
                     recommendations = updated,
-                    selectedRecommendation = if (current.selectedRecommendation?.id == recommendation.id) null else current.selectedRecommendation,
+                    selectedRecommendation = if (current.selectedRecommendation?.id == recommendation.id) {
+                        null
+                    } else {
+                        current.selectedRecommendation
+                    },
                 )
             }
         }
@@ -104,6 +108,6 @@ class ForYouViewModel(
 
     fun searchInSources(recommendation: Recommendation, navigator: Navigator) {
         _state.update { it.copy(selectedRecommendation = null) }
-        navigator.push(GlobalSearchScreen(searchQuery = recommendation.title))
+        navigator.push(GlobalSearchRoute(searchQuery = recommendation.title))
     }
 }

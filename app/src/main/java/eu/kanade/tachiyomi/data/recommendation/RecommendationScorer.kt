@@ -93,8 +93,8 @@ class RecommendationScorer {
             reasons.add("Established series with ${candidate.chapterCount} chapters available.")
         }
 
-        val normTitle = candidate.title.trim().lowercase().replace(Regex("[^a-z0-9]"), "")
-        val inLibrary = taste.libraryMangaTitles.contains(normTitle)
+        val candVariants = TitleNormalizer.extractVariants(candidate.title)
+        val inLibrary = TitleNormalizer.isMatch(candVariants, taste.libraryMangaTitles)
 
         return Recommendation(
             id = candidate.id,

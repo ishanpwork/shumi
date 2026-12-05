@@ -5,16 +5,24 @@ on:
     - cron: '0 0 * * 0' # Every Sunday at midnight UTC
   workflow_dispatch: # Allows manual trigger from GitHub Actions tab
 
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
 jobs:
   sync:
+    if: github.repository != 'mihonapp/mihon'
     name: Sync with upstream Mihon
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout target branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
@@ -24,18 +32,49 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: Add and fetch upstream
+      - name: Fetch upstream Mihon
+        id: fetch_upstream
         run: |
           git remote add upstream https://github.com/mihonapp/mihon.git
           git fetch upstream main
+          AHEAD_COUNT=$(git rev-list --count HEAD..upstream/main)
+          echo "ahead_count=${AHEAD_COUNT}" >> "$GITHUB_OUTPUT"
+          echo "Commits ahead in upstream/main: ${AHEAD_COUNT}"
 
-      - name: Merge upstream changes
+      - name: Prepare sync PR or report conflicts
+        if: steps.fetch_upstream.outputs.ahead_count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git merge --no-edit upstream/main || {
-            echo "Merge conflict encountered. Please resolve manually."
-            exit 1
-          }
+          set -euo pipefail
+          AHEAD="${{ steps.fetch_upstream.outputs.ahead_count }}"
+          UPSTREAM_SHA=$(git rev-parse --short upstream/main)
+          SYNC_BRANCH="sync/upstream"
 
-      - name: Push updates
-        run: |
-          git push origin main
+          git checkout -B "$SYNC_BRANCH" origin/main
+
+          if git merge --no-edit upstream/main; then
+            git push -f origin "$SYNC_BRANCH"
+            BODY="Automated weekly sync from \`mihonapp/mihon\` (\`${AHEAD}\` commits up to \`${UPSTREAM_SHA}\`).\n\nPlease verify \`Build & Test\` passes before merging."
+
+            EXISTING_PR=$(gh pr list --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')
+            if [ -n "$EXISTING_PR" ]; then
+              gh pr edit "$EXISTING_PR" --title "chore: sync upstream Mihon (${UPSTREAM_SHA})" --body "$(printf '%b' "$BODY")"
+            else
+              gh pr create --base main --head "$SYNC_BRANCH" --title "chore: sync upstream Mihon (${UPSTREAM_SHA})" --body "$(printf '%b' "$BODY")" || {
+                echo "Could not open PR automatically; sync branch ${SYNC_BRANCH} was pushed."
+              }
+            fi
+          else
+            CONFLICTS=$(git diff --name-only --diff-filter=U | sed 's/^/- `/;s/$/`/')
+            git merge --abort
+            SUMMARY=$(printf "### Upstream Sync Conflict\n\n\`upstream/main\` (\`${UPSTREAM_SHA}\`) is **${AHEAD}** commits ahead, with conflicts in:\n\n%s\n\nResolve locally:\n\`\`\`bash\ngit fetch upstream main && git merge upstream/main\n\`\`\`" "$CONFLICTS")
+            echo "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+
+            EXISTING_ISSUE=$(gh issue list --search "Upstream Mihon Sync Required in:title" --state open --json number --jq '.[0].number // empty')
+            if [ -n "$EXISTING_ISSUE" ]; then
+              gh issue edit "$EXISTING_ISSUE" --body "$SUMMARY"
+            else
+              gh issue create --title "Upstream Mihon Sync Required" --body "$SUMMARY"
+            fi
+          fi
