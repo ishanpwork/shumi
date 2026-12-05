@@ -121,8 +121,11 @@ class RecommendationScorer {
             reasons.add("Established series with ${candidate.chapterCount} chapters available.")
         }
 
-        val candVariants = TitleNormalizer.extractVariants(candidate.title)
-        val inLibrary = TitleNormalizer.isMatch(candVariants, taste.libraryMangaTitles)
+        val candVariants = mutableSetOf<String>()
+        candVariants.addAll(TitleNormalizer.extractVariants(candidate.title))
+        candidate.alternativeTitles.forEach { candVariants.addAll(TitleNormalizer.extractVariants(it)) }
+        val inLibrary = taste.trackedAniListIds.contains(candidate.id) ||
+            TitleNormalizer.isMatch(candVariants, taste.libraryMangaTitles)
 
         return Recommendation(
             id = candidate.id,

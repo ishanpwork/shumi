@@ -12,6 +12,7 @@ data class TasteProfile(
     val seedPool: List<String> = emptyList(),
     val completedMangaTitles: Set<String> = emptySet(),
     val libraryMangaTitles: Set<String> = emptySet(),
+    val trackedAniListIds: Set<String> = emptySet(),
     val dislikedMangaTitles: Set<String> = emptySet(),
     val totalLibraryCount: Int = 0,
     val lastProfileGeneratedAt: Instant = Instant.now(),

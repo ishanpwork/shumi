@@ -174,7 +174,7 @@ class MihonTasteBuilderTest {
                 Track(
                     id = 10L,
                     mangaId = 30L,
-                    trackerId = 1L,
+                    trackerId = 2L,
                     remoteId = 200L,
                     libraryId = null,
                     title = "Solo Max-Level Newbie",
@@ -182,7 +182,7 @@ class MihonTasteBuilderTest {
                     totalChapters = 100L,
                     status = 1L,
                     score = 9.0,
-                    remoteUrl = "",
+                    remoteUrl = "https://anilist.co/manga/200",
                     startDate = null,
                     finishDate = null,
                     private = false,
@@ -209,6 +209,7 @@ class MihonTasteBuilderTest {
         val profile = tasteBuilder.buildTasteProfile()
 
         profile.formatWeights["KR"] shouldBe 1.0
+        profile.trackedAniListIds.contains("200") shouldBe true
         profile.seedPool.contains("Solo Max-Level Newbie") shouldBe true
         profile.seedPool.contains("Dropped Romance") shouldBe false
     }

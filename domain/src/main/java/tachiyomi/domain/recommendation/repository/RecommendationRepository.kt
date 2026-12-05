@@ -6,6 +6,7 @@ import tachiyomi.domain.recommendation.model.TasteProfile
 interface RecommendationRepository {
     suspend fun getTasteProfile(): TasteProfile
     suspend fun getRecommendations(forceRefresh: Boolean = false): List<Recommendation>
+    suspend fun getRecommendationFeed(forceRefresh: Boolean = false): Pair<TasteProfile, List<Recommendation>>
     suspend fun dismissRecommendation(title: String)
     suspend fun markAsAlreadyRead(recommendation: Recommendation)
     suspend fun markNotInterested(recommendation: Recommendation)

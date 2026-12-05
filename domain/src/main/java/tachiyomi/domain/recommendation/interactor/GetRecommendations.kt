@@ -2,6 +2,7 @@ package tachiyomi.domain.recommendation.interactor
 
 import dev.zacsweers.metro.Inject
 import tachiyomi.domain.recommendation.model.Recommendation
+import tachiyomi.domain.recommendation.model.TasteProfile
 import tachiyomi.domain.recommendation.repository.RecommendationRepository
 
 @Inject
@@ -10,6 +11,14 @@ class GetRecommendations(
 ) {
     suspend fun await(forceRefresh: Boolean = false): List<Recommendation> {
         return repository.getRecommendations(forceRefresh)
+    }
+
+    suspend fun awaitFeed(forceRefresh: Boolean = false): Pair<TasteProfile, List<Recommendation>> {
+        return repository.getRecommendationFeed(forceRefresh)
+    }
+
+    suspend fun getTasteProfile(): TasteProfile {
+        return repository.getTasteProfile()
     }
 
     suspend fun dismiss(title: String) {

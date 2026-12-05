@@ -56,6 +56,10 @@ class RecommendationRepositoryImpl(
     }
 
     override suspend fun getRecommendations(forceRefresh: Boolean): List<Recommendation> {
+        return getRecommendationFeed(forceRefresh).second
+    }
+
+    override suspend fun getRecommendationFeed(forceRefresh: Boolean): Pair<TasteProfile, List<Recommendation>> {
         val taste = getTasteProfile()
         val keywords = taste.topTags.take(6)
 
@@ -69,14 +73,17 @@ class RecommendationRepositoryImpl(
         }
 
         if (candidates.isEmpty()) {
-            return emptyList()
+            return taste to emptyList()
         }
 
         val currentPenalties = negativeTagPenalties.toMap()
 
-        return candidates
+        val recs = candidates
             .map { scorer.score(it, taste, currentPenalties) }
             .filterNot { rec ->
+                if (rec.isInLibrary || taste.trackedAniListIds.contains(rec.id)) {
+                    return@filterNot true
+                }
                 val candVariants = collectVariants(rec.title, rec.alternativeTitles)
 
                 TitleNormalizer.isMatch(candVariants, taste.dislikedMangaTitles) ||
@@ -85,6 +92,8 @@ class RecommendationRepositoryImpl(
             }
             .sortedByDescending { it.score }
             .take(60)
+
+        return taste to recs
     }
 
     private fun selectSeeds(taste: TasteProfile, forceRefresh: Boolean): List<String> {

@@ -29,8 +29,9 @@ class MihonTasteBuilder(
         val formatRawWeights = mutableMapOf<String, Double>()
         val completedTitles = mutableSetOf<String>()
         val libraryTitles = mutableSetOf<String>()
+        val trackedAniListIds = mutableSetOf<String>()
 
-        // Load tracked entries up front so scores/statuses enrich both exclusions and taste weights
+        // Load tracked entries up front so scores/statuses/IDs enrich both exclusions and taste weights
         val tracks = try {
             trackRepository.getTracksAsFlow().firstOrNull() ?: emptyList()
         } catch (_: Exception) {
@@ -40,6 +41,13 @@ class MihonTasteBuilder(
 
         for (track in tracks) {
             libraryTitles.addAll(TitleNormalizer.extractVariants(track.title))
+            if (track.trackerId == ANILIST_TRACKER_ID ||
+                track.remoteUrl.contains("anilist.co/manga/", ignoreCase = true)
+            ) {
+                if (track.remoteId > 0L) {
+                    trackedAniListIds.add(track.remoteId.toString())
+                }
+            }
             if (track.status == TRACK_STATUS_COMPLETED) {
                 completedTitles.addAll(TitleNormalizer.extractVariants(track.title))
             }
@@ -209,6 +217,7 @@ class MihonTasteBuilder(
             seedPool = seedPool,
             completedMangaTitles = completedTitles,
             libraryMangaTitles = libraryTitles,
+            trackedAniListIds = trackedAniListIds,
             dislikedMangaTitles = emptySet(),
             totalLibraryCount = library.size,
             lastProfileGeneratedAt = Instant.now(),
@@ -230,6 +239,7 @@ class MihonTasteBuilder(
     }
 
     companion object {
+        private const val ANILIST_TRACKER_ID = 2L
         private const val TRACK_STATUS_COMPLETED = 2L
         private const val TRACK_STATUS_DROPPED = 4L
     }

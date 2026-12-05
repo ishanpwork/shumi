@@ -27,4 +27,26 @@ class TitleNormalizerTest {
         TitleNormalizer.isMatch(cand2, known) shouldBe true
         TitleNormalizer.isMatch(cand3, known) shouldBe false
     }
+
+    @Test
+    fun `isMatch handles short titles, CJK native titles, diacritics, and slash alternates`() {
+        val known = TitleNormalizer.extractVariants("Bleach") +
+            TitleNormalizer.extractVariants("俺だけレベルアップな件") +
+            TitleNormalizer.extractVariants("Café Terrace") +
+            TitleNormalizer.extractVariants("Solo Leveling / Only I Level Up")
+
+        TitleNormalizer.isMatch(TitleNormalizer.extractVariants("Bleach: Side Story"), known) shouldBe true
+        TitleNormalizer.isMatch(TitleNormalizer.extractVariants("Bleacher Report"), known) shouldBe false
+        TitleNormalizer.isMatch(TitleNormalizer.extractVariants("俺だけレベルアップな件"), known) shouldBe true
+        TitleNormalizer.isMatch(TitleNormalizer.extractVariants("Cafe Terrace"), known) shouldBe true
+        TitleNormalizer.isMatch(TitleNormalizer.extractVariants("Only I Level Up"), known) shouldBe true
+    }
+
+    @Test
+    fun `isMatch catches reordered multi-word titles via token subset`() {
+        val known = TitleNormalizer.extractVariants("The 100th Regression of the Max-Level Player")
+        val cand = TitleNormalizer.extractVariants("Max Level Player 100th Regression")
+
+        TitleNormalizer.isMatch(cand, known) shouldBe true
+    }
 }

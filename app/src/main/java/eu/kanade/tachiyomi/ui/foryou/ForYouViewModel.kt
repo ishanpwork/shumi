@@ -10,16 +10,18 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import eu.kanade.tachiyomi.data.recommendation.MihonTasteBuilder
+import eu.kanade.tachiyomi.data.recommendation.TitleNormalizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.Navigator
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.recommendation.interactor.GetRecommendations
 import tachiyomi.domain.recommendation.model.Recommendation
 
@@ -28,7 +30,7 @@ import tachiyomi.domain.recommendation.model.Recommendation
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class ForYouViewModel(
     private val getRecommendations: GetRecommendations,
-    private val tasteBuilder: MihonTasteBuilder,
+    private val getLibraryManga: GetLibraryManga,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ForYouState())
@@ -37,7 +39,34 @@ class ForYouViewModel(
     val snackbarHostState = SnackbarHostState()
 
     init {
+        observeLibraryChanges()
         loadRecommendations(forceRefresh = false)
+    }
+
+    private fun observeLibraryChanges() {
+        viewModelScope.launch {
+            getLibraryManga.subscribe().collectLatest { libraryItems ->
+                if (libraryItems.isEmpty() || _state.value.recommendations.isEmpty()) return@collectLatest
+                val liveLibraryVariants = mutableSetOf<String>()
+                for (item in libraryItems) {
+                    liveLibraryVariants.addAll(TitleNormalizer.extractVariants(item.manga.title))
+                }
+                _state.update { current ->
+                    val filtered = current.recommendations.filterNot { rec ->
+                        val candVariants = mutableSetOf<String>().apply {
+                            addAll(TitleNormalizer.extractVariants(rec.title))
+                            rec.alternativeTitles.forEach { addAll(TitleNormalizer.extractVariants(it)) }
+                        }
+                        TitleNormalizer.isMatch(candVariants, liveLibraryVariants)
+                    }
+                    if (filtered.size == current.recommendations.size) {
+                        current
+                    } else {
+                        current.copy(recommendations = filtered)
+                    }
+                }
+            }
+        }
     }
 
     fun refresh() {
@@ -55,8 +84,7 @@ class ForYouViewModel(
             }
 
             try {
-                val taste = tasteBuilder.buildTasteProfile()
-                val recs = getRecommendations.await(forceRefresh)
+                val (taste, recs) = getRecommendations.awaitFeed(forceRefresh)
                 val dismissedCount = getRecommendations.getDismissedCount()
 
                 _state.update {
