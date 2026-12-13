@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.mihon.shumiapp"
 
-        versionCode = 46
-        versionName = "0.24.0"
+        versionCode = 47
+        versionName = "0.24.1"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
