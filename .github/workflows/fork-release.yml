@@ -69,17 +69,7 @@ jobs:
           ls -la release_apks/
 
           if [ -f CHANGELOG.md ]; then
-            python3 - <<'PY' > release_notes.md
-import os, re
-tag = os.environ["TAG"]
-text = open("CHANGELOG.md", encoding="utf-8").read()
-m = re.search(rf"(?ms)^## \[{re.escape(tag)}\].*?(?=^## \[|\Z)", text)
-if m:
-    print(m.group(0).strip())
-else:
-    print(f"### Shumi {tag}")
-    print("- See repository CHANGELOG.md for highlights and fixes.")
-PY
+            TAG="$TAG" python3 -c 'import os, re; tag = os.environ["TAG"]; text = open("CHANGELOG.md", encoding="utf-8").read(); m = re.search(rf"(?ms)^## \[{re.escape(tag)}\].*?(?=^## \[|\Z)", text); print(m.group(0).strip() if m else f"### Shumi {tag}\n- See repository CHANGELOG.md for highlights and fixes.")' > release_notes.md
           else
             echo "### Shumi ${TAG}" > release_notes.md
           fi
