@@ -1,24 +1,45 @@
 package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.rememberTooltipPositionProvider
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.SearchToolbar
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.FlipToBack
+import mihon.icons.materialsymbols.rounded.Schedule
 import mihon.icons.materialsymbols.rounded.SelectAll
+import tachiyomi.domain.library.service.ReadingQueueBucket
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.i18n.stringResource
@@ -29,6 +50,9 @@ fun LibraryToolbar(
     hasActiveFilters: Boolean,
     selectedCount: Int,
     title: LibraryToolbarTitle,
+    activeQueueBucket: ReadingQueueBucket = ReadingQueueBucket.ALL,
+    queueBucketCounts: Map<ReadingQueueBucket, Int> = emptyMap(),
+    onSelectQueueBucket: (ReadingQueueBucket) -> Unit = {},
     onClickUnselectAll: () -> Unit,
     onClickSelectAll: () -> Unit,
     onClickInvertSelection: () -> Unit,
@@ -49,6 +73,9 @@ fun LibraryToolbar(
     else -> LibraryRegularToolbar(
         title = title,
         hasFilters = hasActiveFilters,
+        activeQueueBucket = activeQueueBucket,
+        queueBucketCounts = queueBucketCounts,
+        onSelectQueueBucket = onSelectQueueBucket,
         searchQuery = searchQuery,
         onSearchQueryChange = onSearchQueryChange,
         onClickFilter = onClickFilter,
@@ -63,6 +90,9 @@ fun LibraryToolbar(
 private fun LibraryRegularToolbar(
     title: LibraryToolbarTitle,
     hasFilters: Boolean,
+    activeQueueBucket: ReadingQueueBucket,
+    queueBucketCounts: Map<ReadingQueueBucket, Int>,
+    onSelectQueueBucket: (ReadingQueueBucket) -> Unit,
     searchQuery: String?,
     onSearchQueryChange: (String?) -> Unit,
     onClickFilter: () -> Unit,
@@ -72,6 +102,8 @@ private fun LibraryRegularToolbar(
     scrollBehavior: TopAppBarScrollBehavior?,
 ) {
     val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
+    var showQueueMenu by remember { mutableStateOf(false) }
+
     SearchToolbar(
         titleContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -88,11 +120,75 @@ private fun LibraryRegularToolbar(
                         fontSize = 14.sp,
                     )
                 }
+                if (activeQueueBucket != ReadingQueueBucket.ALL) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Pill(
+                        text = activeQueueBucket.label,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontSize = 12.sp,
+                    )
+                }
             }
         },
         searchQuery = searchQuery,
         onChangeSearchQuery = onSearchQueryChange,
         actions = {
+            val queueActive = activeQueueBucket != ReadingQueueBucket.ALL
+            val queueTint = if (queueActive) MaterialTheme.colorScheme.active else LocalContentColor.current
+            Box {
+                TooltipBox(
+                    positionProvider = rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                    tooltip = { PlainTooltip { Text(stringResource(MR.strings.action_reading_queue)) } },
+                    state = rememberTooltipState(),
+                    focusable = false,
+                ) {
+                    IconButton(onClick = { showQueueMenu = true }) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Schedule,
+                            tint = queueTint,
+                            contentDescription = stringResource(MR.strings.action_reading_queue),
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = showQueueMenu,
+                    onDismissRequest = { showQueueMenu = false },
+                ) {
+                    ReadingQueueBucket.entries.forEach { bucket ->
+                        val count = queueBucketCounts[bucket] ?: 0
+                        if (bucket == ReadingQueueBucket.ALL || count > 0 || activeQueueBucket == bucket) {
+                            val label = if (bucket == ReadingQueueBucket.ALL || count == 0) {
+                                bucket.label
+                            } else {
+                                "${bucket.label} ($count)"
+                            }
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                trailingIcon = {
+                                    if (activeQueueBucket == bucket) {
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    val next = if (activeQueueBucket == bucket && bucket != ReadingQueueBucket.ALL) {
+                                        ReadingQueueBucket.ALL
+                                    } else {
+                                        bucket
+                                    }
+                                    onSelectQueueBucket(next)
+                                    showQueueMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
             val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
             AppBarActions(
                 listOf(

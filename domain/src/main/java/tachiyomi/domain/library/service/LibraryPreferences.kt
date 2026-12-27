@@ -135,7 +135,7 @@ class LibraryPreferences(
 
     val categoryNumberOfItems: Preference<Boolean> = preferenceStore.getBoolean("display_number_of_items", false)
 
-    val showSmartQueueBar: Preference<Boolean> = preferenceStore.getBoolean("display_smart_queue_bar", true)
+    val showSmartQueueBar: Preference<Boolean> = preferenceStore.getBoolean("display_smart_queue_bar", false)
 
     val categorizedDisplaySettings: Preference<Boolean> = preferenceStore.getBoolean("categorized_display", false)
 
