@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZoneContext
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.library.model.search.QueryNode
@@ -102,6 +103,7 @@ class LibraryViewModel(
     private val sourceManager: SourceManager,
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
+    private val timeZoneContext: TimeZoneContext,
     private val trackerManager: TrackerManager,
     private val historyRepository: HistoryRepository,
 ) : ViewModel() {
@@ -174,7 +176,8 @@ class LibraryViewModel(
                     libraryItems
                 } else {
                     val queryNode = QueryNode.from(searchQuery)
-                    libraryItems.filter { queryNode.matches(it) }
+                    val timeZone = timeZoneContext.currentTimeZone()
+                    libraryItems.filter { queryNode.matches(it, timeZone) }
                 }
             }
 
