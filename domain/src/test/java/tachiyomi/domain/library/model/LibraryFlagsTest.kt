@@ -53,6 +53,8 @@ class LibraryFlagsTest {
         val flag = sort.type + sort.direction
 
         flag shouldBe 0b01000000
+    }
+
     @Test
     fun `Test SmartPriority flag and serialization roundtrip`() {
         val sort = LibrarySort(LibrarySort.Type.SmartPriority, LibrarySort.Direction.Descending)
