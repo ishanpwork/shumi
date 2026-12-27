@@ -69,9 +69,9 @@ class GetExtensionsByType(
                     )
                 }
                 ).sortedWith(
-                    compareBy<ExtensionAttentionItem> { !it.isLockedByMigration }
-                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.extension.name },
-                )
+                compareBy<ExtensionAttentionItem> { !it.isLockedByMigration }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.extension.name },
+            )
 
             val installedSignatures = (_loaded + _notLoaded).groupBy({ it.pkgName }, { it.signatures })
             val available = _available
