@@ -161,13 +161,8 @@ class LibraryViewModel(
         getCategories.subscribe(),
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
-        combine(
-            getLibraryItemPreferencesFlow(),
-            libraryPreferences.showSmartQueueBar.changes(),
-            activeQueueBucket,
-            ::Triple,
-        ),
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), (itemPreferences, showSmartBar, bucket) ->
+        getLibraryItemPreferencesFlow(),
+    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
         val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = favorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
@@ -181,11 +176,8 @@ class LibraryViewModel(
                 }
             }
 
-        val needsSmartSignals = showSmartBar ||
-            bucket != ReadingQueueBucket.ALL ||
-            categories.any { it.sort.type == LibrarySort.Type.SmartPriority }
-
-        val (smartScores, queueBuckets) = if (needsSmartSignals && filteredFavorites.isNotEmpty()) {
+        // Always compute queue buckets so the toolbar Reading queue menu shows live counts.
+        val (smartScores, queueBuckets) = if (filteredFavorites.isNotEmpty()) {
             val nowMs = System.currentTimeMillis()
             val cutoffMs = nowMs - (LibrarySmartQueue.READING_NOW_DAYS.toLong() * 86_400_000L)
             val historyMap = historyRepository.getHistoryByMangaIds(filteredFavorites.map { it.id })
