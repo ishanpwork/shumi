@@ -475,8 +475,15 @@ class ReaderViewModel(
             val current = chapters.currChapter
             // Only online pages load in the background; other loaders load a page once it's shown
             if (current.pageLoader is HttpPageLoader) {
-                current.pages.orEmpty().forEach { page ->
-                    page.statusFlow.first { it == Page.State.Ready || it is Page.State.Error }
+                val pages = current.pages.orEmpty()
+                if (pages.isNotEmpty()) {
+                    val start = current.requestedPage.coerceIn(0, pages.lastIndex)
+                    val end = (start + 3).coerceAtMost(pages.size)
+                    // Only prioritize the initial visible window; awaiting every page stalls next-chapter preload
+                    // whenever rolling chunk cancellation re-queues skipped pages back to Queue.
+                    pages.subList(start, end).forEach { page ->
+                        page.statusFlow.first { it == Page.State.Ready || it is Page.State.Error }
+                    }
                 }
             }
             preload(nextChapter)

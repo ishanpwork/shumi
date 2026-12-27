@@ -62,9 +62,9 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     private val scrollDistance = activity.resources.displayMetrics.heightPixels * 3 / 4
 
     /**
-     * Extra layout lookahead so tall webtoon strips decode smoothly before entering the viewport.
+     * Extra layout lookahead so tall webtoon strips decode ahead of the viewport without flooding the decode queue.
      */
-    private val extraLayoutSpace = activity.resources.displayMetrics.heightPixels * 2
+    private val extraLayoutSpace = activity.resources.displayMetrics.heightPixels
 
     /**
      * Layout manager of the recycler view.
@@ -310,5 +310,5 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     }
 }
 
-// Keep extra off-screen pages cached to prevent rebind/re-decode stutters during back-and-forth scrolling
-private const val RECYCLER_VIEW_CACHE_SIZE = 8
+// Keep enough off-screen pages cached for quick back-scrolls without retaining excessive strip bitmaps
+private const val RECYCLER_VIEW_CACHE_SIZE = 4

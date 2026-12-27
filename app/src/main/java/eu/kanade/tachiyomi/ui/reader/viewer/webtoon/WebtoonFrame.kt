@@ -46,11 +46,24 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
         get() = getChildAt(0) as? WebtoonRecyclerView
 
     /**
+     * Prevents [requestDisallowInterceptTouchEvent] from reaching Compose's AndroidView interop, which
+     * cancels active RecyclerView drags/flings whenever a child toggles disallow-intercept mid-scroll.
+     */
+    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) = Unit
+
+    /**
      * Dispatches a touch event to the detectors.
      */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val wasScaling = scaleDetector.isInProgress
         scaleDetector.onTouchEvent(ev)
         if (scaleDetector.isInProgress) {
+            if (!wasScaling) {
+                val cancel = MotionEvent.obtain(ev)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+            }
             return true
         }
         flingDetector.onTouchEvent(ev)
