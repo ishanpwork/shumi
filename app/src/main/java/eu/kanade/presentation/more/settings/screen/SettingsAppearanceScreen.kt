@@ -8,10 +8,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.AppIconMode
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.TimeFormat
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.widget.AppIconPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
 import eu.kanade.presentation.util.rememberIs24HourSystem
@@ -49,6 +51,7 @@ data object SettingsAppearanceScreen : SearchableSettings {
     private fun getThemeGroup(
         uiPreferences: UiPreferences,
     ): Preference.PreferenceGroup {
+        val context = LocalContext.current
         val themeModePref = uiPreferences.themeMode
         val themeMode by themeModePref.collectAsState()
 
@@ -57,6 +60,9 @@ data object SettingsAppearanceScreen : SearchableSettings {
 
         val amoledPref = uiPreferences.themeDarkAmoled
         val amoled by amoledPref.collectAsState()
+
+        val appIconPref = uiPreferences.appIconMode
+        val appIconMode by appIconPref.collectAsState()
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_theme),
@@ -82,6 +88,17 @@ data object SettingsAppearanceScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_dark_theme_pure_black),
                     visible = themeMode != ThemeMode.LIGHT,
                 ),
+                Preference.PreferenceItem.CustomPreference(
+                    title = stringResource(MR.strings.pref_app_icon),
+                ) {
+                    AppIconPreferenceWidget(
+                        value = appIconMode,
+                        onItemClick = { selected ->
+                            appIconPref.set(selected)
+                            AppIconMode.apply(context, selected)
+                        },
+                    )
+                },
             ),
         )
     }

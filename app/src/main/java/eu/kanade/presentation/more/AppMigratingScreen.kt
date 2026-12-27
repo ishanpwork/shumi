@@ -12,14 +12,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import eu.kanade.tachiyomi.R
+import mihon.app.di.appGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 /**
  * Shown instead of the app while migrations from the previous version run, so a slow first launch
@@ -27,6 +31,10 @@ import tachiyomi.presentation.core.i18n.stringResource
  */
 @Composable
 fun AppMigratingScreen() {
+    val context = LocalContext.current
+    val uiPreferences = remember { context.appGraph.uiPreferences }
+    val appIconMode by uiPreferences.appIconMode.collectAsState()
+
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -36,7 +44,7 @@ fun AppMigratingScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
-                painter = painterResource(R.drawable.shumi_brand_mark),
+                painter = painterResource(appIconMode.brandMarkRes),
                 contentDescription = null,
                 modifier = Modifier.size(72.dp),
             )
