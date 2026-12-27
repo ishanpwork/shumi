@@ -196,7 +196,7 @@ class LibraryViewModel(
             }
             scores to buckets
         } else {
-            emptyMap<Long, Double>() to emptyMap()
+            emptyMap<Long, Double>() to emptyMap<Long, ReadingQueueBucket>()
         }
 
         LibraryData(
