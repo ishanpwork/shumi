@@ -12,7 +12,7 @@ class LibraryFlagsTest {
     @Test
     fun `Check the amount of flags`() {
         LibraryDisplayMode.values.size shouldBe 4
-        LibrarySort.types.size shouldBe 10
+        LibrarySort.types.size shouldBe 11
         LibrarySort.directions.size shouldBe 2
     }
 
@@ -53,5 +53,10 @@ class LibraryFlagsTest {
         val flag = sort.type + sort.direction
 
         flag shouldBe 0b01000000
+    @Test
+    fun `Test SmartPriority flag and serialization roundtrip`() {
+        val sort = LibrarySort(LibrarySort.Type.SmartPriority, LibrarySort.Direction.Descending)
+        LibrarySort.valueOf(sort.flag) shouldBe sort
+        LibrarySort.deserialize(sort.serialize()) shouldBe sort
     }
 }

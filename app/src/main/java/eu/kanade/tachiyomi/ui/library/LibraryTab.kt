@@ -160,6 +160,10 @@ fun LibraryTab() {
                     currentPage = state.coercedActiveCategoryIndex,
                     hasActiveFilters = state.hasActiveFilters,
                     showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
+                    showSmartQueueBar = state.showSmartQueueBar,
+                    activeQueueBucket = state.activeQueueBucket,
+                    queueBucketCounts = state.getQueueBucketCounts(state.activeCategory),
+                    onSelectQueueBucket = viewModel::selectQueueBucket,
                     onChangeCurrentPage = viewModel::updateActiveCategoryIndex,
                     onClickManga = { navigator.push(MangaRoute(it)) },
                     onContinueReadingClicked = { it: LibraryManga ->

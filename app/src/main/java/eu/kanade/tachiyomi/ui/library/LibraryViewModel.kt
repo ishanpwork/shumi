@@ -60,11 +60,14 @@ import tachiyomi.domain.chapter.interactor.GetBookmarkedChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetNextChapters
+import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.model.sort
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.library.service.LibrarySmartQueue
+import tachiyomi.domain.library.service.ReadingQueueBucket
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaStatus
@@ -75,6 +78,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.source.local.isLocal
+import java.util.EnumMap
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 
@@ -99,11 +103,14 @@ class LibraryViewModel(
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
     private val trackerManager: TrackerManager,
+    private val historyRepository: HistoryRepository,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
 
     private val searchQuery = MutableStateFlow<String?>(null)
+
+    private val activeQueueBucket = MutableStateFlow(ReadingQueueBucket.ALL)
 
     private val selection = MutableStateFlow(emptySet</* Manga */ Long>())
 
@@ -115,6 +122,7 @@ class LibraryViewModel(
         libraryPreferences.categoryTabs.changes(),
         libraryPreferences.categoryNumberOfItems.changes(),
         libraryPreferences.showContinueReadingButton.changes(),
+        libraryPreferences.showSmartQueueBar.changes(),
         ::DisplayPreferences,
     )
 
@@ -151,8 +159,13 @@ class LibraryViewModel(
         getCategories.subscribe(),
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
-        getLibraryItemPreferencesFlow(),
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
+        combine(
+            getLibraryItemPreferencesFlow(),
+            libraryPreferences.showSmartQueueBar.changes(),
+            activeQueueBucket,
+            ::Triple,
+        ),
+    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), (itemPreferences, showSmartBar, bucket) ->
         val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = favorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
@@ -165,6 +178,27 @@ class LibraryViewModel(
                 }
             }
 
+        val needsSmartSignals = showSmartBar ||
+            bucket != ReadingQueueBucket.ALL ||
+            categories.any { it.sort.type == LibrarySort.Type.SmartPriority }
+
+        val (smartScores, queueBuckets) = if (needsSmartSignals && filteredFavorites.isNotEmpty()) {
+            val nowMs = System.currentTimeMillis()
+            val cutoffMs = nowMs - (LibrarySmartQueue.READING_NOW_DAYS.toLong() * 86_400_000L)
+            val historyMap = historyRepository.getHistoryByMangaIds(filteredFavorites.map { it.id })
+            val scores = HashMap<Long, Double>(filteredFavorites.size)
+            val buckets = HashMap<Long, ReadingQueueBucket>(filteredFavorites.size)
+            for (item in filteredFavorites) {
+                val recentCount = historyMap[item.id].orEmpty()
+                    .count { (it.readAt?.toEpochMilliseconds() ?: 0L) >= cutoffMs }
+                scores[item.id] = LibrarySmartQueue.computePriorityScore(item.libraryManga, recentCount, nowMs)
+                buckets[item.id] = LibrarySmartQueue.classify(item.libraryManga, recentCount, nowMs)
+            }
+            scores to buckets
+        } else {
+            emptyMap<Long, Double>() to emptyMap()
+        }
+
         LibraryData(
             isInitialized = true,
             showSystemCategory = showSystemCategory,
@@ -172,6 +206,8 @@ class LibraryViewModel(
             favorites = filteredFavorites,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
+            smartPriorityScores = smartScores,
+            queueBuckets = queueBuckets,
         )
     }
         .distinctUntilChanged()
@@ -180,7 +216,12 @@ class LibraryViewModel(
                 data = data,
                 groupedFavorites = data.favorites
                     .applyGrouping(data.categories, data.showSystemCategory)
-                    .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds),
+                    .applySort(
+                        data.favoritesById,
+                        data.tracksMap,
+                        data.loggedInTrackerIds,
+                        data.smartPriorityScores,
+                    ),
             )
         }
         .flowOn(Dispatchers.Default)
@@ -188,9 +229,9 @@ class LibraryViewModel(
 
     val state: StateFlow<State> = combine(
         library,
-        combine(searchQuery, selection, dialog, ::Triple),
+        combine(searchQuery, selection, dialog, activeQueueBucket, ::Quadruple),
         combine(activeCategoryIndex, displayPreferences, hasActiveFilters, ::Triple),
-    ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, hasActiveFilters) ->
+    ) { library, (searchQuery, selection, dialog, queueBucket), (activeCategoryIndex, display, hasActiveFilters) ->
         State(
             isLoading = library == null,
             searchQuery = searchQuery,
@@ -199,6 +240,8 @@ class LibraryViewModel(
             showCategoryTabs = display.showCategoryTabs,
             showMangaCount = display.showMangaCount,
             showMangaContinueButton = display.showMangaContinueButton,
+            showSmartQueueBar = display.showSmartQueueBar,
+            activeQueueBucket = queueBucket,
             dialog = dialog,
             libraryData = library?.data ?: LibraryData(),
             activeCategoryIndex = activeCategoryIndex,
@@ -211,6 +254,14 @@ class LibraryViewModel(
         val showCategoryTabs: Boolean,
         val showMangaCount: Boolean,
         val showMangaContinueButton: Boolean,
+        val showSmartQueueBar: Boolean,
+    )
+
+    private data class Quadruple<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
     )
 
     private data class Library(
@@ -306,6 +357,7 @@ class LibraryViewModel(
         favoritesById: Map<Long, LibraryItem>,
         trackMap: Map<Long, List<Track>>,
         loggedInTrackerIds: Set<Long>,
+        smartPriorityScores: Map<Long, Double>,
     ): Map<Category, List</* LibraryItem */ Long>> {
         // The collator already ignores case, and lowercasing on every comparison is slow on large libraries
         val sortAlphabetically: (LibraryItem, LibraryItem) -> Int = { manga1, manga2 ->
@@ -360,6 +412,11 @@ class LibraryViewModel(
                     val item1Score = trackerScores[manga1.id] ?: defaultTrackerScoreSortValue
                     val item2Score = trackerScores[manga2.id] ?: defaultTrackerScoreSortValue
                     item1Score.compareTo(item2Score)
+                }
+                LibrarySort.Type.SmartPriority -> {
+                    val p1 = smartPriorityScores[manga1.id] ?: 0.0
+                    val p2 = smartPriorityScores[manga2.id] ?: 0.0
+                    p1.compareTo(p2)
                 }
                 LibrarySort.Type.Random -> {
                     error("Why Are We Still Here? Just To Suffer?")
@@ -711,6 +768,10 @@ class LibraryViewModel(
         searchQuery.update { query }
     }
 
+    fun selectQueueBucket(bucket: ReadingQueueBucket) {
+        activeQueueBucket.update { bucket }
+    }
+
     fun updateActiveCategoryIndex(index: Int) {
         activeCategoryIndex.update { index }
         // Coerce here rather than reading it back off [state], which is derived asynchronously
@@ -786,6 +847,8 @@ class LibraryViewModel(
         val favorites: List<LibraryItem> = emptyList(),
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
+        val smartPriorityScores: Map</* Manga */ Long, Double> = emptyMap(),
+        val queueBuckets: Map</* Manga */ Long, ReadingQueueBucket> = emptyMap(),
     ) {
         val favoritesById by lazy { favorites.associateBy { it.id } }
     }
@@ -800,6 +863,8 @@ class LibraryViewModel(
         val showCategoryTabs: Boolean = false,
         val showMangaCount: Boolean = false,
         val showMangaContinueButton: Boolean = false,
+        val showSmartQueueBar: Boolean = true,
+        val activeQueueBucket: ReadingQueueBucket = ReadingQueueBucket.ALL,
         val dialog: Dialog? = null,
         val libraryData: LibraryData = LibraryData(),
         private val activeCategoryIndex: Int = 0,
@@ -827,7 +892,24 @@ class LibraryViewModel(
         }
 
         fun getItemsForCategory(category: Category): List<LibraryItem> {
-            return groupedFavorites[category].orEmpty().mapNotNull { libraryData.favoritesById[it] }
+            val allInCat = groupedFavorites[category].orEmpty().mapNotNull { libraryData.favoritesById[it] }
+            if (activeQueueBucket == ReadingQueueBucket.ALL) return allInCat
+            return allInCat.filter { libraryData.queueBuckets[it.id] == activeQueueBucket }
+        }
+
+        fun getQueueBucketCounts(category: Category?): Map<ReadingQueueBucket, Int> {
+            val ids = if (category != null) {
+                groupedFavorites[category].orEmpty()
+            } else {
+                libraryData.favorites.map { it.id }
+            }
+            val counts = EnumMap<ReadingQueueBucket, Int>(ReadingQueueBucket::class.java)
+            counts[ReadingQueueBucket.ALL] = ids.size
+            for (id in ids) {
+                val bucket = libraryData.queueBuckets[id] ?: continue
+                counts[bucket] = (counts[bucket] ?: 0) + 1
+            }
+            return counts
         }
 
         fun getItemCountForCategory(category: Category): Int? {

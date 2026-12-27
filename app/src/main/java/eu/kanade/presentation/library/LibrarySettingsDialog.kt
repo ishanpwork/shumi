@@ -169,6 +169,7 @@ private fun ColumnScope.SortPage(
             null
         }
         listOfNotNull(
+            MR.strings.action_sort_smart_priority to LibrarySort.Type.SmartPriority,
             MR.strings.action_sort_alpha to LibrarySort.Type.Alphabetical,
             MR.strings.action_sort_total to LibrarySort.Type.TotalChapters,
             MR.strings.action_sort_last_read to LibrarySort.Type.LastRead,
@@ -205,6 +206,7 @@ private fun ColumnScope.SortPage(
                     } else {
                         LibrarySort.Direction.Descending
                     }
+                    mode == LibrarySort.Type.SmartPriority -> LibrarySort.Direction.Descending
                     else -> if (sortDescending) {
                         LibrarySort.Direction.Descending
                     } else {
@@ -294,5 +296,9 @@ private fun ColumnScope.DisplayPage(
     CheckboxItem(
         label = stringResource(MR.strings.action_display_show_number_of_items),
         pref = viewModel.libraryPreferences.categoryNumberOfItems,
+    )
+    CheckboxItem(
+        label = stringResource(MR.strings.action_display_show_smart_queue),
+        pref = viewModel.libraryPreferences.showSmartQueueBar,
     )
 }
