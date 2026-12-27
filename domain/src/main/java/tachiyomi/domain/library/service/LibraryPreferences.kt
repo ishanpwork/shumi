@@ -137,6 +137,11 @@ class LibraryPreferences(
 
     val showSmartQueueBar: Preference<Boolean> = preferenceStore.getBoolean("display_smart_queue_bar", false)
 
+    val defaultQueueBucket: Preference<ReadingQueueBucket> = preferenceStore.getEnum(
+        "default_reading_queue_bucket",
+        ReadingQueueBucket.ALL,
+    )
+
     val categorizedDisplaySettings: Preference<Boolean> = preferenceStore.getBoolean("categorized_display", false)
 
     val updateCategories: Preference<Set<String>> = preferenceStore.getStringSet(

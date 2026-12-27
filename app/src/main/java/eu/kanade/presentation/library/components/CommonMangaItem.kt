@@ -26,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.BadgeGroup
 import tachiyomi.presentation.core.i18n.stringResource
@@ -74,6 +76,7 @@ fun MangaCompactGridItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     isSelected: Boolean = false,
+    isHidden: Boolean = false,
     title: String? = null,
     onClickContinueReading: (() -> Unit)? = null,
     coverAlpha: Float = 1f,
@@ -90,19 +93,23 @@ fun MangaCompactGridItem(
                 MangaCover.Book(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
+                        .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha)
+                        .then(if (isHidden) Modifier.blur(20.dp) else Modifier),
                     data = coverData,
                 )
             },
             badgesStart = coverBadgeStart,
             badgesEnd = coverBadgeEnd,
             content = {
+                if (isHidden) {
+                    HiddenCoverOverlay(iconSize = 26.dp)
+                }
                 if (title != null) {
                     CoverTextOverlay(
                         title = title,
-                        onClickContinueReading = onClickContinueReading,
+                        onClickContinueReading = onClickContinueReading.takeIf { !isHidden },
                     )
-                } else if (onClickContinueReading != null) {
+                } else if (onClickContinueReading != null && !isHidden) {
                     ContinueReadingButton(
                         size = ContinueReadingButtonSizeLarge,
                         iconSize = ContinueReadingButtonIconSizeLarge,
@@ -180,6 +187,7 @@ fun MangaComfortableGridItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     isSelected: Boolean = false,
+    isHidden: Boolean = false,
     titleMaxLines: Int = 2,
     coverAlpha: Float = 1f,
     coverBadgeStart: (@Composable RowScope.() -> Unit)? = null,
@@ -197,14 +205,17 @@ fun MangaComfortableGridItem(
                     MangaCover.Book(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
+                            .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha)
+                            .then(if (isHidden) Modifier.blur(20.dp) else Modifier),
                         data = coverData,
                     )
                 },
                 badgesStart = coverBadgeStart,
                 badgesEnd = coverBadgeEnd,
                 content = {
-                    if (onClickContinueReading != null) {
+                    if (isHidden) {
+                        HiddenCoverOverlay(iconSize = 26.dp)
+                    } else if (onClickContinueReading != null) {
                         ContinueReadingButton(
                             size = ContinueReadingButtonSizeLarge,
                             iconSize = ContinueReadingButtonIconSizeLarge,
@@ -336,6 +347,7 @@ fun MangaListItem(
     onLongClick: () -> Unit,
     badge: @Composable (RowScope.() -> Unit),
     isSelected: Boolean = false,
+    isHidden: Boolean = false,
     coverAlpha: Float = 1f,
     onClickContinueReading: (() -> Unit)? = null,
 ) {
@@ -350,12 +362,18 @@ fun MangaListItem(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MangaCover.Square(
-            modifier = Modifier
-                .fillMaxHeight()
-                .alpha(coverAlpha),
-            data = coverData,
-        )
+        Box(modifier = Modifier.fillMaxHeight()) {
+            MangaCover.Square(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .alpha(coverAlpha)
+                    .then(if (isHidden) Modifier.blur(14.dp) else Modifier),
+                data = coverData,
+            )
+            if (isHidden) {
+                HiddenCoverOverlay(iconSize = 16.dp)
+            }
+        }
         Text(
             text = title,
             modifier = Modifier
@@ -366,7 +384,7 @@ fun MangaListItem(
             style = MaterialTheme.typography.bodyMedium,
         )
         BadgeGroup(content = badge)
-        if (onClickContinueReading != null) {
+        if (onClickContinueReading != null && !isHidden) {
             ContinueReadingButton(
                 size = ContinueReadingButtonSizeSmall,
                 iconSize = ContinueReadingButtonIconSizeSmall,
@@ -374,6 +392,23 @@ fun MangaListItem(
                 modifier = Modifier.padding(start = ContinueReadingButtonListSpacing),
             )
         }
+    }
+}
+
+@Composable
+private fun BoxScope.HiddenCoverOverlay(iconSize: Dp) {
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .background(Color.Black.copy(alpha = 0.42f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = MaterialSymbols.RoundedFilled.VisibilityOff,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(iconSize),
+        )
     }
 }
 

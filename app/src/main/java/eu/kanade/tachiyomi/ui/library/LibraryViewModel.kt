@@ -112,7 +112,7 @@ class LibraryViewModel(
 
     private val searchQuery = MutableStateFlow<String?>(null)
 
-    private val activeQueueBucket = MutableStateFlow(ReadingQueueBucket.ALL)
+    private val activeQueueBucket = MutableStateFlow(libraryPreferences.defaultQueueBucket.get())
 
     private val selection = MutableStateFlow(emptySet</* Manga */ Long>())
 
@@ -125,8 +125,16 @@ class LibraryViewModel(
         libraryPreferences.categoryNumberOfItems.changes(),
         libraryPreferences.showContinueReadingButton.changes(),
         libraryPreferences.showSmartQueueBar.changes(),
-        ::DisplayPreferences,
-    )
+        libraryPreferences.defaultQueueBucket.changes(),
+    ) { showTabs, showCount, showContinue, showQueueBar, defaultBucket ->
+        DisplayPreferences(
+            showCategoryTabs = showTabs,
+            showMangaCount = showCount,
+            showMangaContinueButton = showContinue,
+            showSmartQueueBar = showQueueBar,
+            defaultQueueBucket = defaultBucket,
+        )
+    }
 
     private val hasActiveFilters = combine(
         getLibraryItemPreferencesFlow(),
@@ -237,6 +245,7 @@ class LibraryViewModel(
             showMangaContinueButton = display.showMangaContinueButton,
             showSmartQueueBar = display.showSmartQueueBar,
             activeQueueBucket = queueBucket,
+            defaultQueueBucket = display.defaultQueueBucket,
             dialog = dialog,
             libraryData = library?.data ?: LibraryData(),
             activeCategoryIndex = activeCategoryIndex,
@@ -250,6 +259,7 @@ class LibraryViewModel(
         val showMangaCount: Boolean,
         val showMangaContinueButton: Boolean,
         val showSmartQueueBar: Boolean,
+        val defaultQueueBucket: ReadingQueueBucket,
     )
 
     private data class Quadruple<A, B, C, D>(
@@ -767,6 +777,11 @@ class LibraryViewModel(
         activeQueueBucket.update { bucket }
     }
 
+    fun setDefaultQueueBucket(bucket: ReadingQueueBucket) {
+        libraryPreferences.defaultQueueBucket.set(bucket)
+        activeQueueBucket.update { bucket }
+    }
+
     fun updateActiveCategoryIndex(index: Int) {
         activeCategoryIndex.update { index }
         // Coerce here rather than reading it back off [state], which is derived asynchronously
@@ -858,8 +873,9 @@ class LibraryViewModel(
         val showCategoryTabs: Boolean = false,
         val showMangaCount: Boolean = false,
         val showMangaContinueButton: Boolean = false,
-        val showSmartQueueBar: Boolean = true,
+        val showSmartQueueBar: Boolean = false,
         val activeQueueBucket: ReadingQueueBucket = ReadingQueueBucket.ALL,
+        val defaultQueueBucket: ReadingQueueBucket = ReadingQueueBucket.ALL,
         val dialog: Dialog? = null,
         val libraryData: LibraryData = LibraryData(),
         private val activeCategoryIndex: Int = 0,
@@ -889,7 +905,12 @@ class LibraryViewModel(
         fun getItemsForCategory(category: Category): List<LibraryItem> {
             val allInCat = groupedFavorites[category].orEmpty().mapNotNull { libraryData.favoritesById[it] }
             if (activeQueueBucket == ReadingQueueBucket.ALL) return allInCat
-            return allInCat.filter { libraryData.queueBuckets[it.id] == activeQueueBucket }
+            val filtered = allInCat.filter { libraryData.queueBuckets[it.id] == activeQueueBucket }
+            return if (category.sort.type == LibrarySort.Type.SmartPriority) {
+                filtered
+            } else {
+                filtered.sortedByDescending { libraryData.smartPriorityScores[it.id] ?: 0.0 }
+            }
         }
 
         fun getQueueBucketCounts(category: Category?): Map<ReadingQueueBucket, Int> {

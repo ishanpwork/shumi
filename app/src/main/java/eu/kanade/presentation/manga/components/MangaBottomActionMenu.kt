@@ -237,6 +237,8 @@ fun LibraryBottomActionMenu(
     onDownloadClicked: ((DownloadAction) -> Unit)?,
     onDeleteClicked: () -> Unit,
     onMigrateClicked: () -> Unit,
+    hideActionLabel: String? = null,
+    onToggleHideClicked: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -262,7 +264,7 @@ fun LibraryBottomActionMenu(
                     if (isActive) confirm[toConfirmIndex] = false
                 }
             }
-            val itemOverflow = onDownloadClicked != null
+            val itemOverflow = onDownloadClicked != null || onToggleHideClicked != null
             Row(
                 modifier = Modifier
                     .windowInsetsPadding(
@@ -340,11 +342,26 @@ fun LibraryBottomActionMenu(
                         ) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(MR.strings.migrate)) },
-                                onClick = onMigrateClicked,
+                                onClick = {
+                                    overflowMenuOpen = false
+                                    onMigrateClicked()
+                                },
                             )
+                            if (hideActionLabel != null && onToggleHideClicked != null) {
+                                DropdownMenuItem(
+                                    text = { Text(hideActionLabel) },
+                                    onClick = {
+                                        overflowMenuOpen = false
+                                        onToggleHideClicked()
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(MR.strings.action_delete)) },
-                                onClick = onDeleteClicked,
+                                onClick = {
+                                    overflowMenuOpen = false
+                                    onDeleteClicked()
+                                },
                             )
                         }
                     }

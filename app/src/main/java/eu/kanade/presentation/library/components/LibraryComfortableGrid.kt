@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
@@ -15,6 +16,7 @@ internal fun LibraryComfortableGrid(
     columns: Int,
     contentPadding: PaddingValues,
     selection: Set<Long>,
+    hiddenMangaIds: Set<Long> = emptySet(),
     onClick: (LibraryManga) -> Unit,
     onLongClick: (LibraryManga) -> Unit,
     onClickContinueReading: ((LibraryManga) -> Unit)?,
@@ -33,9 +35,12 @@ internal fun LibraryComfortableGrid(
             contentType = { "library_comfortable_grid_item" },
         ) { libraryItem ->
             val manga = libraryItem.libraryManga.manga
+            val isHidden = manga.id in hiddenMangaIds
+            val displayTitle = if (isHidden) SecurityPreferences.maskHiddenTitle(manga.title) else manga.title
             MangaComfortableGridItem(
                 isSelected = manga.id in selection,
-                title = manga.title,
+                isHidden = isHidden,
+                title = displayTitle,
                 coverData = MangaCover(
                     mangaId = manga.id,
                     sourceId = manga.source,

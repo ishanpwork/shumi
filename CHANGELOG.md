@@ -10,6 +10,26 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [v0.27.2] - 2026-12-27
+### Highlights
+- **Default Reading Queue View & Smart Sorting**: Set `Now` (or any queue view) as your default Library view from the toolbar queue menu or **Filter → Display → Default view**; queue views automatically keep comics sorted by Smart Priority score.
+- **Hidden / Locked Comics**: Hide comics from **Library selection → More → Hide** or the **Manga screen menu → Hide**. Hidden cards render with a blurred cover and masked title (showing only the first 3 characters) and require app lock biometric/PIN authentication to open or unhide.
+- **Automated Feature-Highlighted Changelogs**: GitHub Releases now pull each version's highlights directly from `CHANGELOG.md`.
+
+## [v0.27.1] - 2026-12-27
+### Fixed
+- **Reading Queue Toolbar Counts**: Always compute smart queue buckets so `Now`, `Next`, `Later`, and `Caught Up` counts appear in the Library toolbar dropdown even when the inline queue bar is turned off.
+
+## [v0.27.0] - 2026-12-27
+### Highlights
+- **Mood-Switchable Hamsa & Surya Icons**: Choose from 6 curated presets (**Hamsa Dark/Light/Duochrome** and **Surya Dark/Light/Duochrome**) under **Settings → Appearance → App icon** with matching monochrome and notification icons.
+- **Decluttered Library Header**: Moved the `All / Now / Next / Later / Caught Up` queue filter into a compact toolbar menu (`🕒`), giving Library grids an extra row of vertical space.
+- **Upstream Mihon Sync**: Pulled 32 upstream commits including `image-decoder` 19, `webgpuviewer` 61, WebView `Sec-CH-UA` client-hint matching, monotonic read/lock timers, and tracker date fixes.
+
+## [v0.26.1] - 2026-12-27
+### Fixed
+- **Webtoon Infinite Scroll Stalls**: Prevented Compose AndroidView interop from canceling active RecyclerView drags/flings, eased strip decode concurrency (`Semaphore(2)`), and stopped chapter preloading from blocking on cancelled earlier pages.
+
 ## [Unreleased]
 ### Added
 - Add experimental high quality reader renderer (Settings → Advanced → Use high quality renderer) with better image scaling, page transition animations, dual page view and display cutout handling ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3388](https://github.com/mihonapp/mihon/pull/3388))

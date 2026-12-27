@@ -33,6 +33,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
+import androidx.fragment.app.FragmentActivity
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.ChapterHeader
@@ -61,10 +63,14 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
@@ -76,6 +82,7 @@ import tachiyomi.presentation.core.components.VerticalFastScroller
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.shouldExpandFAB
 import tachiyomi.source.local.isLocal
 
@@ -279,6 +286,7 @@ private fun MangaScreenSmallImpl(
 
     Scaffold(
         topBar = {
+            val (isHidden, onToggleHide) = rememberMangaHideToggle(state.manga.id)
             val isFirstItemVisible by remember {
                 derivedStateOf { chapterListState.firstVisibleItemIndex == 0 }
             }
@@ -304,6 +312,8 @@ private fun MangaScreenSmallImpl(
                 onClickRefresh = onRefresh,
                 onClickMigrate = onMigrateClicked,
                 onClickEditNotes = onEditNotesClicked,
+                isHidden = isHidden,
+                onToggleHideClicked = onToggleHide.takeIf { state.manga.favorite },
                 actionModeCounter = state.selectedChapters.size,
                 onCancelActionMode = { onAllChapterSelected(false) },
                 onSelectAll = { onAllChapterSelected(true) },
@@ -519,6 +529,7 @@ fun MangaScreenLargeImpl(
 
     Scaffold(
         topBar = {
+            val (isHidden, onToggleHide) = rememberMangaHideToggle(state.manga.id)
             MangaToolbar(
                 modifier = Modifier.onSizeChanged { topBarHeight = it.height },
                 title = state.manga.title,
@@ -531,6 +542,8 @@ fun MangaScreenLargeImpl(
                 onClickRefresh = onRefresh,
                 onClickMigrate = onMigrateClicked,
                 onClickEditNotes = onEditNotesClicked,
+                isHidden = isHidden,
+                onToggleHideClicked = onToggleHide.takeIf { state.manga.favorite },
                 onCancelActionMode = { onAllChapterSelected(false) },
                 actionModeCounter = state.selectedChapters.size,
                 onSelectAll = { onAllChapterSelected(true) },
@@ -820,4 +833,30 @@ private fun onChapterItemClick(
         isAnyChapterSelected -> onToggleSelection(true)
         else -> onChapterClicked(chapterItem.chapter)
     }
+}
+
+@Composable
+private fun rememberMangaHideToggle(mangaId: Long): Pair<Boolean, () -> Unit> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val securityPreferences = remember { context.appGraph.securityPreferences }
+    val hiddenIds by securityPreferences.hiddenMangaIds.collectAsState()
+    val isHidden = mangaId.toString() in hiddenIds
+    val onToggle = {
+        if (isHidden) {
+            scope.launch {
+                val unlocked = (context as? FragmentActivity)?.authenticate(
+                    title = context.stringResource(MR.strings.action_unhide_comic),
+                    subtitle = context.stringResource(MR.strings.unlock_unhide_comic_subtitle),
+                ) ?: true
+                if (unlocked) {
+                    securityPreferences.setMangaHidden(listOf(mangaId), false)
+                }
+            }
+        } else {
+            securityPreferences.setMangaHidden(listOf(mangaId), true)
+        }
+        Unit
+    }
+    return isHidden to onToggle
 }

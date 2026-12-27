@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -37,6 +38,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.FlipToBack
+import mihon.icons.materialsymbols.rounded.Keep
 import mihon.icons.materialsymbols.rounded.Schedule
 import mihon.icons.materialsymbols.rounded.SelectAll
 import tachiyomi.domain.library.service.ReadingQueueBucket
@@ -51,8 +53,10 @@ fun LibraryToolbar(
     selectedCount: Int,
     title: LibraryToolbarTitle,
     activeQueueBucket: ReadingQueueBucket = ReadingQueueBucket.ALL,
+    defaultQueueBucket: ReadingQueueBucket = ReadingQueueBucket.ALL,
     queueBucketCounts: Map<ReadingQueueBucket, Int> = emptyMap(),
     onSelectQueueBucket: (ReadingQueueBucket) -> Unit = {},
+    onSetDefaultQueueBucket: (ReadingQueueBucket) -> Unit = {},
     onClickUnselectAll: () -> Unit,
     onClickSelectAll: () -> Unit,
     onClickInvertSelection: () -> Unit,
@@ -74,8 +78,10 @@ fun LibraryToolbar(
         title = title,
         hasFilters = hasActiveFilters,
         activeQueueBucket = activeQueueBucket,
+        defaultQueueBucket = defaultQueueBucket,
         queueBucketCounts = queueBucketCounts,
         onSelectQueueBucket = onSelectQueueBucket,
+        onSetDefaultQueueBucket = onSetDefaultQueueBucket,
         searchQuery = searchQuery,
         onSearchQueryChange = onSearchQueryChange,
         onClickFilter = onClickFilter,
@@ -91,8 +97,10 @@ private fun LibraryRegularToolbar(
     title: LibraryToolbarTitle,
     hasFilters: Boolean,
     activeQueueBucket: ReadingQueueBucket,
+    defaultQueueBucket: ReadingQueueBucket,
     queueBucketCounts: Map<ReadingQueueBucket, Int>,
     onSelectQueueBucket: (ReadingQueueBucket) -> Unit,
+    onSetDefaultQueueBucket: (ReadingQueueBucket) -> Unit,
     searchQuery: String?,
     onSearchQueryChange: (String?) -> Unit,
     onClickFilter: () -> Unit,
@@ -157,7 +165,11 @@ private fun LibraryRegularToolbar(
                 ) {
                     ReadingQueueBucket.entries.forEach { bucket ->
                         val count = queueBucketCounts[bucket] ?: 0
-                        if (bucket == ReadingQueueBucket.ALL || count > 0 || activeQueueBucket == bucket) {
+                        if (bucket == ReadingQueueBucket.ALL ||
+                            count > 0 ||
+                            activeQueueBucket == bucket ||
+                            defaultQueueBucket == bucket
+                        ) {
                             val label = if (bucket == ReadingQueueBucket.ALL || count == 0) {
                                 bucket.label
                             } else {
@@ -185,6 +197,30 @@ private fun LibraryRegularToolbar(
                                 },
                             )
                         }
+                    }
+                    if (activeQueueBucket != defaultQueueBucket) {
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        MR.strings.action_set_default_queue_view,
+                                        activeQueueBucket.label,
+                                    ),
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Keep,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                onSetDefaultQueueBucket(activeQueueBucket)
+                                showQueueMenu = false
+                            },
+                        )
                     }
                 }
             }

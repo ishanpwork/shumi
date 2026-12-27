@@ -27,6 +27,7 @@ import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.model.sort
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.library.service.ReadingQueueBucket
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.BaseSortItem
 import tachiyomi.presentation.core.components.CheckboxItem
@@ -301,4 +302,14 @@ private fun ColumnScope.DisplayPage(
         label = stringResource(MR.strings.action_display_show_smart_queue),
         pref = viewModel.libraryPreferences.showSmartQueueBar,
     )
+    val defaultQueueBucket by viewModel.libraryPreferences.defaultQueueBucket.collectAsState()
+    SettingsChipRow(MR.strings.label_default_view) {
+        ReadingQueueBucket.entries.forEach { bucket ->
+            FilterChip(
+                selected = defaultQueueBucket == bucket,
+                onClick = { viewModel.libraryPreferences.defaultQueueBucket.set(bucket) },
+                label = { Text(bucket.label) },
+            )
+        }
+    }
 }

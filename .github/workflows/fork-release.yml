@@ -68,16 +68,28 @@ jobs:
           fi
           ls -la release_apks/
 
+          if [ -f CHANGELOG.md ]; then
+            python3 - <<'PY' > release_notes.md
+import os, re
+tag = os.environ["TAG"]
+text = open("CHANGELOG.md", encoding="utf-8").read()
+m = re.search(rf"(?ms)^## \[{re.escape(tag)}\].*?(?=^## \[|\Z)", text)
+if m:
+    print(m.group(0).strip())
+else:
+    print(f"### Shumi {tag}")
+    print("- See repository CHANGELOG.md for highlights and fixes.")
+PY
+          else
+            echo "### Shumi ${TAG}" > release_notes.md
+          fi
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
           name: "Shumi ${{ github.event.inputs.tag_name || github.ref_name }}"
-          body: |
-            ### Shumi (趣味) — Mihon with Personalized Reading Taste Engine
-            - Embedded "For You" tab powered by AniList recommendations & local taste learning.
-            - Shared Mihon storage folder with isolated package ID (`app.mihon.shumiapp`).
-            - Automatic in-app updates via `ishanpwork/shumi`.
+          body_path: release_notes.md
           files: release_apks/*.apk
           generate_release_notes: true
           draft: false

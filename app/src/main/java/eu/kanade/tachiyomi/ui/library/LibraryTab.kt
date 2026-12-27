@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.util.fastAll
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
@@ -32,8 +33,10 @@ import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
@@ -51,6 +54,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.source.local.isLocal
 
 @Composable
@@ -64,6 +68,9 @@ fun LibraryTab() {
     val viewModel = metroViewModel<LibraryViewModel>()
     val settingsViewModel = metroViewModel<LibrarySettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val securityPreferences = remember { context.appGraph.securityPreferences }
+    val hiddenIdsRaw by securityPreferences.hiddenMangaIds.collectAsState()
+    val hiddenMangaIds = remember(hiddenIdsRaw) { hiddenIdsRaw.mapNotNull { it.toLongOrNull() }.toSet() }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -92,8 +99,10 @@ fun LibraryTab() {
                 selectedCount = state.selection.size,
                 title = title,
                 activeQueueBucket = state.activeQueueBucket,
+                defaultQueueBucket = state.defaultQueueBucket,
                 queueBucketCounts = state.getQueueBucketCounts(state.activeCategory),
                 onSelectQueueBucket = viewModel::selectQueueBucket,
+                onSetDefaultQueueBucket = viewModel::setDefaultQueueBucket,
                 onClickUnselectAll = viewModel::clearSelection,
                 onClickSelectAll = viewModel::selectAll,
                 onClickInvertSelection = viewModel::invertSelection,
@@ -119,6 +128,10 @@ fun LibraryTab() {
             )
         },
         bottomBar = {
+            val allHiddenSelected = state.selection.isNotEmpty() && state.selection.all { it in hiddenMangaIds }
+            val hideLabel = stringResource(
+                if (allHiddenSelected) MR.strings.action_unhide_comic else MR.strings.action_hide_comic,
+            )
             LibraryBottomActionMenu(
                 visible = state.selectionMode,
                 onChangeCategoryClicked = viewModel::openChangeCategoryDialog,
@@ -131,6 +144,25 @@ fun LibraryTab() {
                     val selection = state.selection
                     viewModel.clearSelection()
                     navigator.push(MigrationConfigRoute(selection.toList()))
+                },
+                hideActionLabel = hideLabel,
+                onToggleHideClicked = {
+                    val ids = state.selection.toList()
+                    if (allHiddenSelected) {
+                        scope.launch {
+                            val unlocked = (context as? FragmentActivity)?.authenticate(
+                                title = context.stringResource(MR.strings.action_unhide_comic),
+                                subtitle = context.stringResource(MR.strings.unlock_unhide_comic_subtitle),
+                            ) ?: true
+                            if (unlocked) {
+                                securityPreferences.setMangaHidden(ids, false)
+                                viewModel.clearSelection()
+                            }
+                        }
+                    } else {
+                        securityPreferences.setMangaHidden(ids, true)
+                        viewModel.clearSelection()
+                    }
                 },
             )
         },
@@ -159,6 +191,7 @@ fun LibraryTab() {
                     categories = state.displayedCategories,
                     searchQuery = state.searchQuery,
                     selection = state.selection,
+                    hiddenMangaIds = hiddenMangaIds,
                     contentPadding = contentPadding,
                     currentPage = state.coercedActiveCategoryIndex,
                     hasActiveFilters = state.hasActiveFilters,
@@ -168,7 +201,21 @@ fun LibraryTab() {
                     queueBucketCounts = state.getQueueBucketCounts(state.activeCategory),
                     onSelectQueueBucket = viewModel::selectQueueBucket,
                     onChangeCurrentPage = viewModel::updateActiveCategoryIndex,
-                    onClickManga = { navigator.push(MangaRoute(it)) },
+                    onClickManga = { mangaId ->
+                        if (mangaId in hiddenMangaIds) {
+                            scope.launch {
+                                val unlocked = (context as? FragmentActivity)?.authenticate(
+                                    title = context.stringResource(MR.strings.pref_security),
+                                    subtitle = context.stringResource(MR.strings.unlock_hidden_comic_subtitle),
+                                ) ?: true
+                                if (unlocked) {
+                                    navigator.push(MangaRoute(mangaId))
+                                }
+                            }
+                        } else {
+                            navigator.push(MangaRoute(mangaId))
+                        }
+                    },
                     onContinueReadingClicked = { it: LibraryManga ->
                         scope.launch {
                             val chapter = viewModel.getNextUnreadChapter(it.manga)
