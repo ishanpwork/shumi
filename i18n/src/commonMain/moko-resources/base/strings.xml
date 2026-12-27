@@ -248,9 +248,9 @@
     <string name="app_icon_hamsa_dark">Hamsa Dark</string>
     <string name="app_icon_hamsa_light">Hamsa Light</string>
     <string name="app_icon_hamsa_duochrome">Hamsa Duochrome</string>
-    <string name="app_icon_mayura_dark">Mayura Dark</string>
-    <string name="app_icon_mayura_light">Mayura Light</string>
-    <string name="app_icon_mayura_duochrome">Mayura Duochrome</string>
+    <string name="app_icon_surya_dark">Surya Dark</string>
+    <string name="app_icon_surya_light">Surya Light</string>
+    <string name="app_icon_surya_duochrome">Surya Duochrome</string>
     <string name="pref_relative_format">Relative timestamps</string>
     <!-- "Today" instead of "2023-12-31" -->
     <string name="pref_relative_format_summary">\"%1$s\" instead of \"%2$s\"</string>

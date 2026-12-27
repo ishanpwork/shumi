@@ -9,7 +9,7 @@ import eu.kanade.tachiyomi.R
 import tachiyomi.i18n.MR
 
 /**
- * Selectable Shumi launcher and in-app brand presets for Hamsa and Mayura across Dark, Light, and Duochrome moods.
+ * Selectable Shumi launcher and in-app brand presets for Hamsa and Surya across Dark, Light, and Duochrome moods.
  */
 enum class AppIconMode(
     val aliasClassName: String,
@@ -31,20 +31,20 @@ enum class AppIconMode(
         titleRes = MR.strings.app_icon_hamsa_duochrome,
         brandMarkRes = R.drawable.shumi_brand_hamsa_duochrome,
     ),
-    MAYURA_DARK(
-        aliasClassName = "eu.kanade.tachiyomi.LauncherMayuraDark",
-        titleRes = MR.strings.app_icon_mayura_dark,
-        brandMarkRes = R.drawable.shumi_brand_mayura_dark,
+    SURYA_DARK(
+        aliasClassName = "eu.kanade.tachiyomi.LauncherSuryaDark",
+        titleRes = MR.strings.app_icon_surya_dark,
+        brandMarkRes = R.drawable.shumi_brand_surya_dark,
     ),
-    MAYURA_LIGHT(
-        aliasClassName = "eu.kanade.tachiyomi.LauncherMayuraLight",
-        titleRes = MR.strings.app_icon_mayura_light,
-        brandMarkRes = R.drawable.shumi_brand_mayura_light,
+    SURYA_LIGHT(
+        aliasClassName = "eu.kanade.tachiyomi.LauncherSuryaLight",
+        titleRes = MR.strings.app_icon_surya_light,
+        brandMarkRes = R.drawable.shumi_brand_surya_light,
     ),
-    MAYURA_DUOCHROME(
-        aliasClassName = "eu.kanade.tachiyomi.LauncherMayuraDuochrome",
-        titleRes = MR.strings.app_icon_mayura_duochrome,
-        brandMarkRes = R.drawable.shumi_brand_mayura_duochrome,
+    SURYA_DUOCHROME(
+        aliasClassName = "eu.kanade.tachiyomi.LauncherSuryaDuochrome",
+        titleRes = MR.strings.app_icon_surya_duochrome,
+        brandMarkRes = R.drawable.shumi_brand_surya_duochrome,
     ),
     ;
 

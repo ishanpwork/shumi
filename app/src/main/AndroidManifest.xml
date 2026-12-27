@@ -161,11 +161,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".LauncherMayuraDark"
+            android:name=".LauncherSuryaDark"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_mayura_dark"
-            android:roundIcon="@mipmap/ic_launcher_mayura_dark"
+            android:icon="@mipmap/ic_launcher_surya_dark"
+            android:roundIcon="@mipmap/ic_launcher_surya_dark"
             android:targetActivity=".ui.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -178,11 +178,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".LauncherMayuraLight"
+            android:name=".LauncherSuryaLight"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_mayura_light"
-            android:roundIcon="@mipmap/ic_launcher_mayura_light"
+            android:icon="@mipmap/ic_launcher_surya_light"
+            android:roundIcon="@mipmap/ic_launcher_surya_light"
             android:targetActivity=".ui.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -195,11 +195,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".LauncherMayuraDuochrome"
+            android:name=".LauncherSuryaDuochrome"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_mayura_duochrome"
-            android:roundIcon="@mipmap/ic_launcher_mayura_duochrome"
+            android:icon="@mipmap/ic_launcher_surya_duochrome"
+            android:roundIcon="@mipmap/ic_launcher_surya_duochrome"
             android:targetActivity=".ui.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
