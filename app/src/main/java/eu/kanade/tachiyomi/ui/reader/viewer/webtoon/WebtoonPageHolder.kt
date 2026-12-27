@@ -90,6 +90,10 @@ class WebtoonPageHolder(
         loadJob?.cancel()
         loadJob = scope.launch { loadPageAndProcessStatus() }
         refreshLayoutParams()
+        val placeholderHeight = viewer.getRememberedPageHeight(page) ?: parentHeight
+        if (placeholderHeight > 0) {
+            progressContainer.updateLayoutParams { height = placeholderHeight }
+        }
     }
 
     private fun refreshLayoutParams() {
@@ -224,6 +228,13 @@ class WebtoonPageHolder(
     private fun onImageDecoded() {
         progressContainer.isVisible = false
         removeErrorLayout()
+        val currentPage = page ?: return
+        frame.post {
+            val h = frame.height
+            if (h > 0) {
+                viewer.rememberPageHeight(currentPage, h)
+            }
+        }
     }
 
     /**

@@ -62,9 +62,14 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     private val scrollDistance = activity.resources.displayMetrics.heightPixels * 3 / 4
 
     /**
+     * Extra layout lookahead so tall webtoon strips decode smoothly before entering the viewport.
+     */
+    private val extraLayoutSpace = activity.resources.displayMetrics.heightPixels * 2
+
+    /**
      * Layout manager of the recycler view.
      */
-    private val layoutManager = WebtoonLayoutManager(activity, scrollDistance)
+    private val layoutManager = WebtoonLayoutManager(activity, extraLayoutSpace)
 
     private val settingsViewModel = activity.settingsViewModel
 
@@ -102,6 +107,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     init {
         recycler.sidePaddingPercent = simpleLongStrip.page.sidePadding
         recycler.setItemViewCacheSize(RECYCLER_VIEW_CACHE_SIZE)
+        recycler.isNestedScrollingEnabled = false
         recycler.isVisible = false // Don't let the recycler layout yet
         recycler.layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         recycler.isFocusable = false
@@ -180,6 +186,18 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
 
     /** Every page view made, as the recycler's cached ones are neither children nor always bound again. */
     private val pageViews = Collections.newSetFromMap(WeakHashMap<ReaderPageImageView, Boolean>())
+
+    /** Caches decoded pixel heights per page so re-bound placeholders don't jump mid-scroll. */
+    private val measuredPageHeights = HashMap<String, Int>()
+
+    fun rememberPageHeight(page: ReaderPage, heightPx: Int) {
+        if (heightPx <= 0) return
+        measuredPageHeights["${page.chapter.chapter.id}:${page.index}"] = heightPx
+    }
+
+    fun getRememberedPageHeight(page: ReaderPage): Int? {
+        return measuredPageHeights["${page.chapter.chapter.id}:${page.index}"]
+    }
 
     fun onPageViewCreated(view: ReaderPageImageView) {
         pageViews += view
@@ -292,5 +310,5 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     }
 }
 
-// Double the cache size to reduce rebinds/recycles incurred by the extra layout space on scroll direction changes
-private const val RECYCLER_VIEW_CACHE_SIZE = 4
+// Keep extra off-screen pages cached to prevent rebind/re-decode stutters during back-and-forth scrolling
+private const val RECYCLER_VIEW_CACHE_SIZE = 8

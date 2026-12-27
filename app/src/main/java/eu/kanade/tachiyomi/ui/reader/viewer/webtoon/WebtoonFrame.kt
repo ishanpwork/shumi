@@ -50,6 +50,9 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
      */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(ev)
+        if (scaleDetector.isInProgress) {
+            return true
+        }
         flingDetector.onTouchEvent(ev)
 
         // Get the bounding box of the recyclerview and translate any motion events to be within it.
@@ -63,10 +66,11 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
             return super.dispatchTouchEvent(ev)
         }
 
-        ev.setLocation(
-            ev.x.coerceIn(recyclerRect.left.toFloat(), recyclerRect.right.toFloat()),
-            ev.y.coerceIn(recyclerRect.top.toFloat(), recyclerRect.bottom.toFloat()),
-        )
+        val adjustedX = ev.x.coerceIn(recyclerRect.left.toFloat(), recyclerRect.right.toFloat())
+        val adjustedY = ev.y.coerceIn(recyclerRect.top.toFloat(), recyclerRect.bottom.toFloat())
+        if (adjustedX != ev.x || adjustedY != ev.y) {
+            ev.setLocation(adjustedX, adjustedY)
+        }
         return super.dispatchTouchEvent(ev)
     }
 

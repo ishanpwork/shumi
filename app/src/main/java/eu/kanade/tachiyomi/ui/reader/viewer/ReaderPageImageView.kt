@@ -29,8 +29,9 @@ import coil3.request.CachePolicy
 import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Dimension
 import coil3.size.Precision
-import coil3.size.ViewSizeResolver
+import coil3.size.Size
 import com.davemorrissey.labs.subscaleview.ImageSource
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.EASE_IN_OUT_QUAD
@@ -401,7 +402,12 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     onImageLoadError(result.throwable)
                 },
             )
-            .size(ViewSizeResolver(this))
+            .size(
+                Size(
+                    Dimension(width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels),
+                    Dimension.Undefined,
+                ),
+            )
             .precision(Precision.INEXACT)
             .cropBorders(config.cropBorders)
             .webtoonStrips(true)

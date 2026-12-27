@@ -103,6 +103,8 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
         if (state == SCROLL_STATE_IDLE) {
             isManuallyScrolling = false
+        } else if (state == SCROLL_STATE_DRAGGING || state == SCROLL_STATE_SETTLING) {
+            isManuallyScrolling = true
         }
     }
 
@@ -346,6 +348,8 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
                     if (isZoomDragging) {
                         zoomScrollBy(dx, dy)
+                        downX = x
+                        downY = y
                     }
                 }
                 MotionEvent.ACTION_UP -> {
