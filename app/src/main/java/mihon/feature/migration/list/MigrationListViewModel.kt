@@ -11,8 +11,11 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.source.SourceHealthTracker
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import eu.kanade.tachiyomi.source.isLocalOrStub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,12 +39,17 @@ import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.feature.migration.list.models.MigratingManga
 import mihon.feature.migration.list.models.MigratingManga.SearchResult
+import mihon.feature.migration.list.search.MigrationCandidateScorer
+import mihon.feature.migration.list.search.MigrationCandidateScorer.ChapterMetrics
+import mihon.feature.migration.list.search.MigrationCandidateScorer.PickOutcome
+import mihon.feature.migration.list.search.MigrationCandidateScorer.ScoredCandidate
 import mihon.feature.migration.list.search.SmartSourceSearchEngine
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.domain.source.service.SourceManager
 
 @AssistedInject
@@ -50,9 +58,11 @@ class MigrationListViewModel(
     @Assisted extraSearchQuery: String?,
     private val preferences: SourcePreferences,
     private val sourceManager: SourceManager,
+    private val sourceHealthTracker: SourceHealthTracker,
+    private val extensionManager: ExtensionManager,
     private val getManga: GetManga,
     private val networkToLocalManga: NetworkToLocalManga,
-    private val getChapterSummaryByMangaId: GetChapterSummaryByMangaId,
+    private val getChaptersByMangaId: GetChaptersByMangaId,
     private val migrateManga: MigrateMangaUseCase,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
 ) : ViewModel() {
@@ -86,11 +96,12 @@ class MigrationListViewModel(
                 .map {
                     async {
                         val manga = getManga.await(it) ?: return@async null
-                        val chapterInfo = getChapterInfo(it)
+                        val metrics = getChapterMetrics(it)
                         MigratingManga(
                             manga = manga,
-                            chapterCount = chapterInfo.chapterCount,
-                            latestChapter = chapterInfo.latestChapter,
+                            chapterCount = metrics.chapterCount,
+                            latestChapter = metrics.latestChapter,
+                            missingChapterCount = metrics.missingChapterCount,
                             source = sourceManager.getOrStub(manga.source).getNameForMangaInfo(preferences),
                             parentContext = viewModelScope.coroutineContext,
                         )
@@ -103,30 +114,57 @@ class MigrationListViewModel(
         }
     }
 
-    private suspend fun getChapterInfo(id: Long) = getChapterSummaryByMangaId.await(id).let { summary ->
-        ChapterInfo(
-            latestChapter = summary.latestChapterNumber,
-            chapterCount = summary.chapterCount.toInt(),
+    private suspend fun getChapterMetrics(id: Long): ChapterMetrics {
+        return MigrationCandidateScorer.extractChapterMetrics(getChaptersByMangaId.await(id))
+    }
+
+    private suspend fun Manga.toSuccessSearchResult(metrics: ChapterMetrics? = null): SearchResult.Success {
+        val resolved = metrics ?: getChapterMetrics(id)
+        val sourceName = sourceManager.getOrStub(source).getNameForMangaInfo(preferences)
+        return SearchResult.Success(
+            manga = this,
+            chapterCount = resolved.chapterCount,
+            latestChapter = resolved.latestChapter,
+            missingChapterCount = resolved.missingChapterCount,
+            source = sourceName,
         )
     }
 
-    private suspend fun Manga.toSuccessSearchResult(): SearchResult.Success {
-        val chapterInfo = getChapterInfo(id)
-        val source = sourceManager.getOrStub(source).getNameForMangaInfo(preferences)
-        return SearchResult.Success(
-            manga = this,
-            chapterCount = chapterInfo.chapterCount,
-            latestChapter = chapterInfo.latestChapter,
-            source = source,
-        )
+    private suspend fun resolveTargetSources(
+        brokenSourceIds: Set<Long>,
+        obsoleteSourceIds: Set<Long>,
+    ): List<Source> {
+        val configured = preferences.migrationSources.get()
+            .mapNotNull { sourceManager.get(it) }
+            .filterNot { it.isLocalOrStub() }
+        if (configured.isNotEmpty()) {
+            val healthyConfigured = configured.filterNot { it.id in brokenSourceIds || it.id in obsoleteSourceIds }
+            return healthyConfigured.ifEmpty { configured }
+        }
+        val enabledLanguages = preferences.enabledLanguages.get()
+        val disabledIds = preferences.disabledSources.get().mapNotNullTo(HashSet()) { it.toLongOrNull() }
+        return sourceManager.getOnlineSources()
+            .filter {
+                it.legacyLang in enabledLanguages &&
+                    it.id !in disabledIds &&
+                    it.id !in brokenSourceIds &&
+                    it.id !in obsoleteSourceIds
+            }
     }
 
     private suspend fun runMigrations(mangas: List<MigratingManga>) {
         val prioritizeByChapters = preferences.migrationPrioritizeByChapters.get()
+        val keepCurrentIfNoBetter = preferences.migrationKeepCurrentIfNoBetter.get()
         val deepSearchMode = preferences.migrationDeepSearchMode.get()
 
-        val sources = preferences.migrationSources.get()
-            .mapNotNull { sourceManager.get(it) }
+        val brokenSourceIds = sourceHealthTracker.getBrokenSourceIds()
+        val obsoleteSourceIds = extensionManager.getLoadedExtensions()
+            .asSequence()
+            .filter { it.isObsolete }
+            .flatMap { ext -> ext.sources.asSequence().map { it.id } }
+            .toSet()
+
+        val sources = resolveTargetSources(brokenSourceIds, obsoleteSourceIds)
 
         for (manga in mangas) {
             if (!currentCoroutineContext().isActive) break
@@ -134,27 +172,66 @@ class MigrationListViewModel(
             if (manga.searchResult.value != SearchResult.Searching) continue
             if (!manga.migrationScope.isActive) continue
 
-            val result = try {
+            val currentMetrics = ChapterMetrics(
+                chapterCount = manga.chapterCount,
+                missingChapterCount = manga.missingChapterCount,
+                latestChapter = manga.latestChapter,
+                latestUploadMs = 0L,
+            )
+            val isCurrentHealthy = sourceManager.get(manga.manga.source) != null &&
+                manga.manga.source !in brokenSourceIds &&
+                manga.manga.source !in obsoleteSourceIds
+
+            val outcome: PickOutcome<Pair<Manga, ChapterMetrics>> = try {
                 manga.migrationScope.async {
                     if (prioritizeByChapters) {
                         val sourceSemaphore = Semaphore(5)
-                        sources.map { source ->
-                            async innerAsync@{
-                                sourceSemaphore.withPermit {
-                                    val result = searchSource(manga.manga, source, deepSearchMode)
-                                    if (result == null || result.second.chapterCount == 0) return@innerAsync null
-                                    result
+                        val candidates = sources
+                            .filterNot { it.id == manga.manga.source }
+                            .map { source ->
+                                async innerAsync@{
+                                    sourceSemaphore.withPermit {
+                                        val found = searchSource(manga.manga, source, deepSearchMode)
+                                            ?: return@innerAsync null
+                                        if (found.second.chapterCount == 0) return@innerAsync null
+                                        val similarity = MigrationCandidateScorer.computeTitleSimilarity(
+                                            targetTitle = manga.manga.title,
+                                            candidateTitle = found.first.title,
+                                        )
+                                        ScoredCandidate(
+                                            value = found,
+                                            metrics = found.second,
+                                            titleSimilarity = similarity,
+                                        )
+                                    }
                                 }
                             }
-                        }
-                            .mapNotNull { it.await() }
-                            .maxByOrNull { it.second.latestChapter ?: 0.0 }
+                            .awaitAll()
+                            .filterNotNull()
+
+                        MigrationCandidateScorer.pickBestCandidate(
+                            current = currentMetrics,
+                            isCurrentHealthy = isCurrentHealthy,
+                            keepCurrentIfNoBetter = keepCurrentIfNoBetter,
+                            candidates = candidates,
+                        )
                     } else {
-                        sources.forEach { source ->
+                        var firstMatch: Pair<Manga, ChapterMetrics>? = null
+                        for (source in sources) {
+                            if (source.id == manga.manga.source) continue
                             val result = searchSource(manga.manga, source, deepSearchMode)
-                            if (result != null) return@async result
+                            if (result != null && result.second.chapterCount > 0) {
+                                firstMatch = result
+                                break
+                            }
                         }
-                        null
+                        if (firstMatch != null) {
+                            PickOutcome.UseCandidate(firstMatch)
+                        } else if (keepCurrentIfNoBetter && isCurrentHealthy && currentMetrics.chapterCount > 0) {
+                            PickOutcome.KeepCurrent
+                        } else {
+                            PickOutcome.NotFound
+                        }
                     }
                 }
                     .await()
@@ -162,25 +239,38 @@ class MigrationListViewModel(
                 continue
             }
 
-            if (result != null && result.first.thumbnailUrl == null) {
-                try {
-                    val _ = updateMangaFromRemote(result.first, updateDetails = true, manualFetch = true).getOrThrow()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
+            when (outcome) {
+                is PickOutcome.UseCandidate -> {
+                    val chosen = outcome.candidate
+                    if (chosen.first.thumbnailUrl == null) {
+                        try {
+                            val _ = updateMangaFromRemote(
+                                chosen.first,
+                                updateDetails = true,
+                                manualFetch = true,
+                            ).getOrThrow()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
+                    }
+                    manga.searchResult.value = chosen.first.toSuccessSearchResult(chosen.second)
+                    if (hideWithoutUpdates &&
+                        isCurrentHealthy &&
+                        (chosen.second.latestChapter ?: 0.0) <= (manga.latestChapter ?: 0.0)
+                    ) {
+                        removeManga(manga)
+                    }
                 }
-            }
-
-            manga.searchResult.value = result?.first?.toSuccessSearchResult() ?: SearchResult.NotFound
-
-            if (result == null && hideUnmatched) {
-                removeManga(manga)
-            }
-            if (result != null &&
-                hideWithoutUpdates &&
-                (result.second.latestChapter ?: 0.0) <= (manga.latestChapter ?: 0.0)
-            ) {
-                removeManga(manga)
+                PickOutcome.KeepCurrent -> {
+                    manga.searchResult.value = SearchResult.KeptCurrent
+                }
+                PickOutcome.NotFound -> {
+                    manga.searchResult.value = SearchResult.NotFound
+                    if (hideUnmatched) {
+                        removeManga(manga)
+                    }
+                }
             }
 
             updateMigrationProgress()
@@ -191,7 +281,7 @@ class MigrationListViewModel(
         manga: Manga,
         source: Source,
         deepSearchMode: Boolean,
-    ): Pair<Manga, ChapterInfo>? {
+    ): Pair<Manga, ChapterMetrics>? {
         return try {
             val searchResult = if (deepSearchMode) {
                 smartSearchEngine.deepSearch(source, manga.title)
@@ -204,10 +294,13 @@ class MigrationListViewModel(
             val localManga = networkToLocalManga(searchResult)
             try {
                 val _ = updateMangaFromRemote(localManga, updateChapters = true).getOrThrow()
+                sourceHealthTracker.recordSuccess(source.id)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                sourceHealthTracker.recordFailure(source.id)
                 logcat(LogPriority.ERROR, e)
             }
-            localManga to getChapterInfo(localManga.id)
+            localManga to getChapterMetrics(localManga.id)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -343,7 +436,7 @@ class MigrationListViewModel(
                 dialog = Dialog.Migrate(
                     copy = copy,
                     totalCount = items.size,
-                    skippedCount = items.count { it.searchResult.value == SearchResult.NotFound },
+                    skippedCount = items.count { it.searchResult.value !is SearchResult.Success },
                 ),
             )
         }

@@ -157,6 +157,11 @@ fun MigrationConfigScreenSheet(
                     subtitle = stringResource(MR.strings.migrationConfigScreen_prioritizeByChaptersSubtitle),
                     preference = preferences.migrationPrioritizeByChapters,
                 )
+                MigrationSheetSwitchItem(
+                    title = stringResource(MR.strings.migrationConfigScreen_keepCurrentTitle),
+                    subtitle = stringResource(MR.strings.migrationConfigScreen_keepCurrentSubtitle),
+                    preference = preferences.migrationKeepCurrentIfNoBetter,
+                )
             }
             HorizontalDivider()
             Button(

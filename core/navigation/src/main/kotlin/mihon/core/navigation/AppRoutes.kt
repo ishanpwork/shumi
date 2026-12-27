@@ -51,6 +51,9 @@ data class BrowseSourceRoute(
 data class ExtensionDetailsRoute(val pkgName: String) : NavKey
 
 @Serializable
+data object ExtensionsRoute : NavKey
+
+@Serializable
 data object ExtensionFilterRoute : NavKey
 
 @Serializable

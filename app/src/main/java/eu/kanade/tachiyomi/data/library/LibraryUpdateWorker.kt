@@ -22,6 +22,7 @@ import androidx.work.workDataOf
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.data.source.SourceHealthTracker
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
@@ -101,6 +102,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     @Inject private lateinit var filterChaptersForDownload: FilterChaptersForDownload
 
     @Inject private lateinit var updateMangaFromRemote: UpdateMangaFromRemote
+
+    @Inject private lateinit var sourceHealthTracker: SourceHealthTracker
 
     @Inject private lateinit var notifier: LibraryUpdateNotifier
 
@@ -282,6 +285,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                     try {
                                         val newChapters = updateManga(manga, updateDetails, fetchWindow)
                                             .sortedByDescending { it.sourceOrder }
+                                        sourceHealthTracker.recordSuccess(manga.source)
 
                                         if (newChapters.isNotEmpty()) {
                                             val chaptersToDownload = filterChaptersForDownload.await(manga, newChapters)
@@ -300,6 +304,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                             newUpdates.add(manga to newChapters.toTypedArray())
                                         }
                                     } catch (e: Throwable) {
+                                        if (e is CancellationException) throw e
+                                        sourceHealthTracker.recordFailure(manga.source)
                                         val errorMessage = when (e) {
                                             is NoChaptersException -> context.stringResource(
                                                 MR.strings.no_chapters_error,

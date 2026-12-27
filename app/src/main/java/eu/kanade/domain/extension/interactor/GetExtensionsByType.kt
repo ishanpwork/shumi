@@ -1,17 +1,22 @@
 package eu.kanade.domain.extension.interactor
 
 import dev.zacsweers.metro.Inject
+import eu.kanade.domain.extension.model.ExtensionAttentionItem
 import eu.kanade.domain.extension.model.Extensions
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.source.SourceHealthTracker
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import tachiyomi.domain.manga.interactor.GetLibraryManga
 
 @Inject
 class GetExtensionsByType(
     private val preferences: SourcePreferences,
     private val extensionManager: ExtensionManager,
+    private val sourceHealthTracker: SourceHealthTracker,
+    private val getLibraryManga: GetLibraryManga,
 ) {
 
     fun subscribe(): Flow<Extensions> {
@@ -22,13 +27,51 @@ class GetExtensionsByType(
             extensionManager.loadedExtensionsFlow,
             extensionManager.notLoadedExtensionsFlow,
             extensionManager.availableExtensionsFlow,
-        ) { enabledLanguages, _loaded, _notLoaded, _available ->
+            combine(
+                sourceHealthTracker.brokenSourceIdsFlow,
+                getLibraryManga.subscribe(),
+                ::Pair,
+            ),
+        ) { enabledLanguages, _loaded, _notLoaded, _available, (brokenSourceIds, libraryManga) ->
             val byName = compareBy<Extension, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+            val mangaBySource = libraryManga.groupBy({ it.manga.source }, { it.manga.id })
 
-            val (loadedUpdates, loaded) = _loaded.partition { it.hasUpdate }
-            val (notLoadedUpdates, notLoaded) = _notLoaded.partition { it.hasUpdate }
+            val (loadedUpdates, loadedNonUpdating) = _loaded.partition { it.hasUpdate }
+            val (notLoadedUpdates, notLoadedNonUpdating) = _notLoaded.partition { it.hasUpdate }
 
             val updates = (loadedUpdates + notLoadedUpdates).sortedWith(byName)
+
+            val (stashedLoaded, healthyLoaded) = loadedNonUpdating.partition { ext ->
+                ext.isObsolete || (ext.sources.isNotEmpty() && ext.sources.all { it.id in brokenSourceIds })
+            }
+            val (stashedNotLoaded, promptNotLoaded) = notLoadedNonUpdating.partition { ext ->
+                ext.reason !is Extension.NotLoaded.Reason.Untrusted
+            }
+
+            val attentionNeeded = (
+                stashedLoaded.map { ext ->
+                    val sourceIds = ext.sources.map { it.id }
+                    val dependentIds = sourceIds.flatMap { mangaBySource[it].orEmpty() }.distinct()
+                    ExtensionAttentionItem(
+                        extension = ext,
+                        isOrphaned = ext.isObsolete,
+                        isBroken = ext.sources.isNotEmpty() && ext.sources.all { it.id in brokenSourceIds },
+                        isNotLoaded = false,
+                        dependentMangaIds = dependentIds,
+                    )
+                } + stashedNotLoaded.map { ext ->
+                    ExtensionAttentionItem(
+                        extension = ext,
+                        isOrphaned = false,
+                        isBroken = false,
+                        isNotLoaded = true,
+                        dependentMangaIds = emptyList(),
+                    )
+                }
+                ).sortedWith(
+                    compareBy<ExtensionAttentionItem> { !it.isLockedByMigration }
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.extension.name },
+                )
 
             val installedSignatures = (_loaded + _notLoaded).groupBy({ it.pkgName }, { it.signatures })
             val available = _available
@@ -54,9 +97,10 @@ class GetExtensionsByType(
 
             Extensions(
                 updates = updates,
-                loaded = loaded.sortedWith(compareBy<Extension.Loaded> { !it.isObsolete }.then(byName)),
+                loaded = healthyLoaded.sortedWith(byName),
                 available = available,
-                notLoaded = notLoaded.sortedWith(byName),
+                notLoaded = promptNotLoaded.sortedWith(byName),
+                attentionNeeded = attentionNeeded,
             )
         }
     }

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.browse
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -19,17 +20,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.extension.model.ExtensionAttentionItem
 import eu.kanade.presentation.browse.components.BaseBrowseItem
 import eu.kanade.presentation.browse.components.ExtensionIcon
 import eu.kanade.presentation.browse.components.ExtensionPill
@@ -59,11 +64,16 @@ import mihon.core.navigation.LocalNavigator
 import mihon.domain.extension.model.ExtensionStore
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.DeleteSweep
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Info
+import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
+import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Settings
+import mihon.icons.materialsymbols.rounded.SwapCalls
 import mihon.icons.materialsymbols.rounded.VerifiedUser
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -92,6 +102,8 @@ fun ExtensionScreen(
     onTrustExtension: (Extension.NotLoaded) -> Unit,
     onOpenExtension: (Extension.Loaded) -> Unit,
     onClickUpdateAll: () -> Unit,
+    onAutoMigrateManga: (List<Long>) -> Unit = {},
+    onCleanUpUnused: () -> Unit = {},
     onRefresh: () -> Unit,
 ) {
     val navigator = LocalNavigator.current
@@ -134,6 +146,8 @@ fun ExtensionScreen(
                     onTrustExtension = onTrustExtension,
                     onOpenExtension = onOpenExtension,
                     onClickUpdateAll = onClickUpdateAll,
+                    onAutoMigrateManga = onAutoMigrateManga,
+                    onCleanUpUnused = onCleanUpUnused,
                 )
             }
         }
@@ -153,9 +167,12 @@ private fun ExtensionContent(
     onTrustExtension: (Extension.NotLoaded) -> Unit,
     onOpenExtension: (Extension.Loaded) -> Unit,
     onClickUpdateAll: () -> Unit,
+    onAutoMigrateManga: (List<Long>) -> Unit,
+    onCleanUpUnused: () -> Unit,
 ) {
     val context = LocalContext.current
     var notLoadedState by remember { mutableStateOf<Extension.NotLoaded?>(null) }
+    var attentionExpanded by rememberSaveable { mutableStateOf(false) }
     val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
 
     FastScrollLazyColumn(
@@ -256,6 +273,26 @@ private fun ExtensionContent(
                             }
                         }
                     },
+                )
+            }
+        }
+
+        if (state.attentionNeeded.isNotEmpty()) {
+            item(key = "extension-attention-drawer") {
+                OrphanedBrokenDrawer(
+                    items = state.attentionNeeded,
+                    expanded = attentionExpanded,
+                    onToggleExpand = { attentionExpanded = !attentionExpanded },
+                    onCleanUpUnused = onCleanUpUnused,
+                    onAutoMigrateManga = onAutoMigrateManga,
+                    onUninstallExtension = onUninstallExtension,
+                    onOpenExtension = { ext ->
+                        when (ext) {
+                            is Extension.Loaded -> onOpenExtension(ext)
+                            is Extension.NotLoaded -> notLoadedState = ext
+                        }
+                    },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -724,4 +761,165 @@ fun PrivateExtensionUninstallDialog(
         },
         onDismissRequest = onDismissRequest,
     )
+}
+
+@Composable
+private fun OrphanedBrokenDrawer(
+    items: List<ExtensionAttentionItem>,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onCleanUpUnused: () -> Unit,
+    onAutoMigrateManga: (List<Long>) -> Unit,
+    onUninstallExtension: (Extension.Installed) -> Unit,
+    onOpenExtension: (Extension.Installed) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val unusedCount = items.count { !it.isLockedByMigration && !it.extension.hasUpdate }
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpand)
+                    .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            ) {
+                Icon(
+                    imageVector = if (expanded) {
+                        MaterialSymbols.Rounded.KeyboardArrowUp
+                    } else {
+                        MaterialSymbols.Rounded.KeyboardArrowDown
+                    },
+                    contentDescription = null,
+                )
+                Text(
+                    text = "${stringResource(MR.strings.ext_attention_header)} (${items.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                if (unusedCount > 0) {
+                    TextButton(onClick = onCleanUpUnused) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.DeleteSweep,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(18.dp),
+                        )
+                        Text(text = stringResource(MR.strings.ext_cleanup_unused, unusedCount))
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider()
+                    items.forEach { item ->
+                        OrphanedBrokenRow(
+                            item = item,
+                            onClick = { onOpenExtension(item.extension) },
+                            onAutoMigrate = { onAutoMigrateManga(item.dependentMangaIds) },
+                            onUninstall = { onUninstallExtension(item.extension) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrphanedBrokenRow(
+    item: ExtensionAttentionItem,
+    onClick: () -> Unit,
+    onAutoMigrate: () -> Unit,
+    onUninstall: () -> Unit,
+) {
+    BaseBrowseItem(
+        onClickItem = onClick,
+        onLongClickItem = onClick,
+        icon = {
+            ExtensionIcon(
+                extension = item.extension,
+                modifier = Modifier.size(40.dp),
+            )
+        },
+        action = {
+            if (item.isLockedByMigration) {
+                IconButton(onClick = onAutoMigrate) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.SwapCalls,
+                        contentDescription = stringResource(MR.strings.action_auto_migrate),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else {
+                IconButton(onClick = onUninstall) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Delete,
+                        contentDescription = stringResource(MR.strings.ext_uninstall),
+                    )
+                }
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(start = MaterialTheme.padding.medium)
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = item.extension.name,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (item.isOrphaned) {
+                    ExtensionPill(
+                        text = stringResource(MR.strings.ext_obsolete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (item.isBroken) {
+                    ExtensionPill(
+                        text = stringResource(MR.strings.ext_broken),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (item.isNotLoaded) {
+                    ExtensionPill(
+                        text = stringResource(MR.strings.ext_not_loaded),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            Text(
+                text = if (item.isLockedByMigration) {
+                    stringResource(MR.strings.ext_blocked_by_migration, item.dependentMangaIds.size)
+                } else {
+                    stringResource(MR.strings.ext_unused_ready)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (item.isLockedByMigration) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }

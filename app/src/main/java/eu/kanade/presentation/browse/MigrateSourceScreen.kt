@@ -28,6 +28,7 @@ import mihon.icons.materialsymbols.rounded.ArrowDownward
 import mihon.icons.materialsymbols.rounded.ArrowUpward
 import mihon.icons.materialsymbols.rounded.Numbers
 import mihon.icons.materialsymbols.rounded.SortByAlpha
+import mihon.icons.materialsymbols.rounded.SwapCalls
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Badge
@@ -48,6 +49,7 @@ fun MigrateSourceScreen(
     state: MigrateSourceViewModel.State,
     contentPadding: PaddingValues,
     onClickItem: (Source) -> Unit,
+    onAutoMigrateSource: (Source) -> Unit,
     onToggleSortingDirection: () -> Unit,
     onToggleSortingMode: () -> Unit,
 ) {
@@ -63,6 +65,7 @@ fun MigrateSourceScreen(
                 list = state.items,
                 contentPadding = contentPadding,
                 onClickItem = onClickItem,
+                onAutoMigrateSource = onAutoMigrateSource,
                 onLongClickItem = { source ->
                     val sourceId = source.id.toString()
                     context.copyToClipboard(sourceId, sourceId)
@@ -80,6 +83,7 @@ private fun MigrateSourceList(
     list: List<Pair<Source, Long>>,
     contentPadding: PaddingValues,
     onClickItem: (Source) -> Unit,
+    onAutoMigrateSource: (Source) -> Unit,
     onLongClickItem: (Source) -> Unit,
     sortingMode: SetMigrateSorting.Mode,
     onToggleSortingMode: () -> Unit,
@@ -138,6 +142,7 @@ private fun MigrateSourceList(
                 source = source,
                 count = count,
                 onClickItem = { onClickItem(source) },
+                onAutoMigrate = { onAutoMigrateSource(source) },
                 onLongClickItem = { onLongClickItem(source) },
             )
         }
@@ -149,6 +154,7 @@ private fun MigrateSourceItem(
     source: Source,
     count: Long,
     onClickItem: () -> Unit,
+    onAutoMigrate: () -> Unit,
     onLongClickItem: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -160,8 +166,19 @@ private fun MigrateSourceItem(
         onLongClickItem = onLongClickItem,
         icon = { SourceIcon(source = source, modifier = Modifier.size(48.dp)) },
         action = {
-            BadgeGroup {
-                Badge(text = "$count")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BadgeGroup {
+                    Badge(text = "$count")
+                }
+                IconButton(onClick = onAutoMigrate) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.SwapCalls,
+                        contentDescription = stringResource(MR.strings.action_auto_migrate),
+                    )
+                }
             }
         },
         content = { _, sourceLangString ->

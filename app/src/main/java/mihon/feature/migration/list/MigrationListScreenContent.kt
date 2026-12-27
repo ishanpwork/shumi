@@ -143,6 +143,7 @@ fun MigrationListScreenContent(
                         source = item.source,
                         chapterCount = item.chapterCount,
                         latestChapter = item.latestChapter,
+                        missingChapterCount = item.missingChapterCount,
                         onClick = { onItemClick(item.manga) },
                     )
 
@@ -183,6 +184,7 @@ fun MigrationListItem(
     source: String,
     chapterCount: Int,
     latestChapter: Double?,
+    missingChapterCount: Int = 0,
     onClick: () -> Unit,
 ) {
     Column(
@@ -252,6 +254,15 @@ fun MigrationListItem(
                 maxLines = 1,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (missingChapterCount > 0) {
+                Text(
+                    text = stringResource(MR.strings.migrationListScreen_missingChaptersBadge, missingChapterCount),
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }
@@ -298,6 +309,28 @@ fun MigrationListItemResult(
                     )
                 }
             }
+            MigratingManga.SearchResult.KeptCurrent -> {
+                Column(
+                    Modifier
+                        .widthIn(max = 150.dp)
+                        .fillMaxSize()
+                        .padding(4.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(MR.strings.migrationListScreen_keptCurrentText),
+                        modifier = Modifier.padding(MaterialTheme.padding.extraSmall),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             is MigratingManga.SearchResult.Success -> {
                 MigrationListItem(
                     modifier = Modifier.fillMaxSize(),
@@ -305,6 +338,7 @@ fun MigrationListItemResult(
                     source = result.source,
                     chapterCount = result.chapterCount,
                     latestChapter = result.latestChapter,
+                    missingChapterCount = result.missingChapterCount,
                     onClick = { onItemClick(result.manga) },
                 )
             }
@@ -333,7 +367,10 @@ private fun MigrationListItemAction(
                     )
                 }
             }
-            MigratingManga.SearchResult.NotFound, is MigratingManga.SearchResult.Success -> {
+            MigratingManga.SearchResult.NotFound,
+            MigratingManga.SearchResult.KeptCurrent,
+            is MigratingManga.SearchResult.Success,
+            -> {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
                         imageVector = MaterialSymbols.Rounded.MoreVert,

@@ -21,9 +21,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.source.model.Source
 import kotlin.time.Duration.Companion.seconds
 
@@ -33,6 +35,7 @@ import kotlin.time.Duration.Companion.seconds
 class MigrateSourceViewModel(
     private val preferences: SourcePreferences,
     private val getSourcesWithFavoriteCount: GetSourcesWithFavoriteCount,
+    private val getLibraryManga: GetLibraryManga,
 ) : ViewModel() {
 
     private val _channel = Channel<Event>(Int.MAX_VALUE)
@@ -71,6 +74,19 @@ class MigrateSourceViewModel(
             when (direction) {
                 SetMigrateSorting.Direction.ASCENDING -> SetMigrateSorting.Direction.DESCENDING
                 SetMigrateSorting.Direction.DESCENDING -> SetMigrateSorting.Direction.ASCENDING
+            }
+        }
+    }
+
+    fun startAutoMigrate(sourceId: Long, onReady: (List<Long>) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ids = getLibraryManga.await()
+                .filter { it.manga.source == sourceId }
+                .map { it.manga.id }
+            if (ids.isNotEmpty()) {
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    onReady(ids)
+                }
             }
         }
     }

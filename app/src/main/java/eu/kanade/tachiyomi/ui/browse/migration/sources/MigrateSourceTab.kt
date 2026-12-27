@@ -10,6 +10,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MigrateMangaRoute
+import mihon.core.navigation.MigrationListRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import tachiyomi.i18n.MR
@@ -39,6 +40,11 @@ fun migrateSourceTab(): TabContent {
                 contentPadding = contentPadding,
                 onClickItem = { source ->
                     navigator.push(MigrateMangaRoute(source.id))
+                },
+                onAutoMigrateSource = { source ->
+                    viewModel.startAutoMigrate(source.id) { mangaIds ->
+                        navigator.push(MigrationListRoute(mangaIds, null))
+                    }
                 },
                 onToggleSortingDirection = viewModel::toggleSortingDirection,
                 onToggleSortingMode = viewModel::toggleSortingMode,

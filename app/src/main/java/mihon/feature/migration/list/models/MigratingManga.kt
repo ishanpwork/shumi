@@ -11,6 +11,7 @@ class MigratingManga(
     val manga: Manga,
     val chapterCount: Int,
     val latestChapter: Double?,
+    val missingChapterCount: Int,
     val source: String,
     parentContext: CoroutineContext,
 ) {
@@ -21,10 +22,12 @@ class MigratingManga(
     sealed interface SearchResult {
         data object Searching : SearchResult
         data object NotFound : SearchResult
+        data object KeptCurrent : SearchResult
         data class Success(
             val manga: Manga,
             val chapterCount: Int,
             val latestChapter: Double?,
+            val missingChapterCount: Int,
             val source: String,
         ) : SearchResult
     }

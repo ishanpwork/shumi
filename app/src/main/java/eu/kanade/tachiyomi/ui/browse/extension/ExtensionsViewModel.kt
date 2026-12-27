@@ -12,6 +12,7 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.extension.interactor.GetExtensionsByType
+import eu.kanade.domain.extension.model.ExtensionAttentionItem
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,6 +54,7 @@ class ExtensionsViewModel(
 ) : ViewModel() {
 
     private val currentDownloads = MutableStateFlow<Map<String, InstallStep>>(hashMapOf())
+    private val autoCleanedPkgs = ConcurrentHashMap.newKeySet<String>()
 
     // Public so BrowseTab's search bar can observe it without subscribing to the whole state.
     val searchQuery: StateFlow<String?>
@@ -61,6 +64,10 @@ class ExtensionsViewModel(
     val updatesCount = preferences.extensionUpdatesCount.changes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), 0)
 
+    val attentionCount = getExtensions.subscribe()
+        .map { it.attentionNeeded.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), 0)
+
     private val isRefreshing = MutableStateFlow(false)
 
     private fun extensionMapper(map: Map<String, InstallStep>): (Extension) -> ExtensionUiModel.Item = {
@@ -68,15 +75,24 @@ class ExtensionsViewModel(
     }
 
     @Suppress("LocalVariableName")
-    private val items = combine(
+    private val combinedData = combine(
         searchQuery
             // No query is the common case on every open, so don't delay it
             .debounce { if (it.isNullOrEmpty()) Duration.ZERO else 0.25.seconds }
             .map { searchQueryPredicate(it ?: "") },
         currentDownloads,
         getExtensions.subscribe(),
-    ) { predicate, downloads, (_updates, _loaded, _available, _notLoaded) ->
-        buildMap {
+    ) { predicate, downloads, (_updates, _loaded, _available, _notLoaded, _attentionNeeded) ->
+        // Automatically uninstall unused app-private orphaned/broken extensions once
+        _attentionNeeded
+            .filter { !it.isLockedByMigration && !it.extension.hasUpdate && !it.extension.isShared }
+            .forEach { item ->
+                if (autoCleanedPkgs.add(item.extension.pkgName)) {
+                    extensionManager.uninstallExtension(item.extension)
+                }
+            }
+
+        val itemMap = buildMap {
             val updates = _updates.filter(predicate).map(extensionMapper(downloads))
             if (updates.isNotEmpty()) {
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_updates_pending), updates)
@@ -104,21 +120,24 @@ class ExtensionsViewModel(
                 putAll(languagesWithExtensions)
             }
         }
+        val filteredAttention = _attentionNeeded.filter { predicate(it.extension) }
+        itemMap to filteredAttention
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), null)
 
     val state: StateFlow<State> = combine(
-        items,
+        combinedData,
         searchQuery,
         isRefreshing,
         preferences.extensionUpdatesCount.changes(),
         basePreferences.extensionInstaller.changes(),
-    ) { items, searchQuery, isRefreshing, updates, installer ->
+    ) { combined, searchQuery, isRefreshing, updates, installer ->
         State(
-            isLoading = items == null,
+            isLoading = combined == null,
             isRefreshing = isRefreshing,
-            items = items.orEmpty(),
+            items = combined?.first.orEmpty(),
+            attentionNeeded = combined?.second.orEmpty(),
             updates = updates,
             installer = installer,
             searchQuery = searchQuery,
@@ -211,6 +230,12 @@ class ExtensionsViewModel(
         extensionManager.uninstallExtension(extension)
     }
 
+    fun cleanUpUnusedExtensions() {
+        state.value.attentionNeeded
+            .filter { !it.isLockedByMigration && !it.extension.hasUpdate }
+            .forEach { extensionManager.uninstallExtension(it.extension) }
+    }
+
     fun findAvailableExtensions() {
         viewModelScope.launch(Dispatchers.IO) {
             isRefreshing.update { true }
@@ -233,11 +258,12 @@ class ExtensionsViewModel(
         val isLoading: Boolean = true,
         val isRefreshing: Boolean = false,
         val items: ItemGroups = mutableMapOf(),
+        val attentionNeeded: List<ExtensionAttentionItem> = emptyList(),
         val updates: Int = 0,
         val installer: BasePreferences.ExtensionInstaller? = null,
         val searchQuery: String? = null,
     ) {
-        val isEmpty = items.isEmpty()
+        val isEmpty = items.isEmpty() && attentionNeeded.isEmpty()
     }
 }
 

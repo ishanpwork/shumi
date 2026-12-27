@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.browse.source
 
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -9,27 +11,45 @@ import eu.kanade.presentation.browse.SourceOptionsDialog
 import eu.kanade.presentation.browse.SourcesScreen
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import mihon.core.navigation.BrowseSourceRoute
+import mihon.core.navigation.ExtensionsRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.SourcesFilterRoute
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.TravelExplore
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.active
 
 @Composable
 fun sourcesTab(): TabContent {
     val navigator = LocalNavigator.current
     val viewModel = metroViewModel<SourcesViewModel>()
+    val extensionsViewModel = metroViewModel<ExtensionsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val updatesCount by extensionsViewModel.updatesCount.collectAsStateWithLifecycle()
+    val attentionCount by extensionsViewModel.attentionCount.collectAsStateWithLifecycle()
+    val extTint = if (updatesCount > 0 || attentionCount > 0) {
+        MaterialTheme.colorScheme.active
+    } else {
+        LocalContentColor.current
+    }
 
     return TabContent(
         titleRes = MR.strings.label_sources,
         actions = listOf(
+            AppBar.Action(
+                title = stringResource(MR.strings.label_manage_extensions),
+                icon = MaterialSymbols.Rounded.Download,
+                iconTint = extTint,
+                onClick = { navigator.push(ExtensionsRoute) },
+            ),
             AppBar.Action(
                 title = stringResource(MR.strings.action_global_search),
                 icon = MaterialSymbols.Rounded.TravelExplore,
@@ -50,6 +70,9 @@ fun sourcesTab(): TabContent {
                 },
                 onClickPin = viewModel::togglePin,
                 onLongClickItem = viewModel::showSourceDialog,
+                extensionUpdatesCount = updatesCount,
+                extensionAttentionCount = attentionCount,
+                onClickManageExtensions = { navigator.push(ExtensionsRoute) },
             )
 
             state.dialog?.let { dialog ->
