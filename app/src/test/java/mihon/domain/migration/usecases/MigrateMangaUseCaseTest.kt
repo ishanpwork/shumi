@@ -86,8 +86,8 @@ class MigrateMangaUseCaseTest {
     @Test
     fun `skips redundant remote fetch when fetchTargetChapters is false and chapters exist`() = runTest {
         val sourceManager = mockk<SourceManager> {
-            every { get(1L) } returns mockk<Source>(relaxed = true)
-            every { get(2L) } returns mockk<Source>(relaxed = true)
+            coEvery { get(1L) } returns mockk<Source>(relaxed = true)
+            coEvery { get(2L) } returns mockk<Source>(relaxed = true)
         }
         val getChapters = mockk<GetChaptersByMangaId> {
             coEvery { await(10L) } returns listOf(Chapter.create().copy(id = 101L, number = "1", read = true))
@@ -111,7 +111,7 @@ class MigrateMangaUseCaseTest {
         val result = useCase(current = current, target = target, replace = true, fetchTargetChapters = false)
 
         result.shouldBeSuccess()
-        coVerify(exactly = 0) { updateMangaFromRemote.invoke(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { updateMangaFromRemote.invoke(any<Manga>(), any(), any(), any(), any()) }
         updatesSlot.captured.size shouldBe 2
         updatesSlot.captured[0].id shouldBe 10L
         updatesSlot.captured[0].favoriteAt shouldBe null
@@ -122,8 +122,8 @@ class MigrateMangaUseCaseTest {
     @Test
     fun `fetches remote chapters when fetchTargetChapters is false but target has no chapters`() = runTest {
         val sourceManager = mockk<SourceManager> {
-            every { get(1L) } returns mockk<Source>(relaxed = true)
-            every { get(2L) } returns mockk<Source>(relaxed = true)
+            coEvery { get(1L) } returns mockk<Source>(relaxed = true)
+            coEvery { get(2L) } returns mockk<Source>(relaxed = true)
         }
         val getChapters = mockk<GetChaptersByMangaId> {
             coEvery { await(10L) } returns emptyList()
@@ -153,8 +153,8 @@ class MigrateMangaUseCaseTest {
     @Test
     fun `returns failure when remote chapter fetch fails`() = runTest {
         val sourceManager = mockk<SourceManager> {
-            every { get(1L) } returns mockk<Source>(relaxed = true)
-            every { get(2L) } returns mockk<Source>(relaxed = true)
+            coEvery { get(1L) } returns mockk<Source>(relaxed = true)
+            coEvery { get(2L) } returns mockk<Source>(relaxed = true)
         }
         val current = manga(id = 10L, source = 1L, favoriteAt = Instant.fromEpochMilliseconds(1000L))
         val target = manga(id = 20L, source = 2L)
