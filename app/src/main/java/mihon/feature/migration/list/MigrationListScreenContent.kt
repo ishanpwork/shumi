@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -23,7 +25,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,12 +69,14 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.plus
+import tachiyomi.presentation.core.util.shouldExpandFAB
 
 @Composable
 fun MigrationListScreenContent(
     items: List<MigratingManga>,
     migrationComplete: Boolean,
     finishedCount: Int,
+    readyCount: Int,
     onItemClick: (Manga) -> Unit,
     onSearchManually: (MigratingManga) -> Unit,
     onSkip: (Long) -> Unit,
@@ -78,6 +84,7 @@ fun MigrationListScreenContent(
     onCopy: (Long) -> Unit,
     openMigrationDialog: (Boolean) -> Unit,
 ) {
+    val lazyListState = rememberLazyListState()
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
@@ -91,9 +98,7 @@ fun MigrationListScreenContent(
                         listOf(
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_copyActionLabel),
-                                icon = if (items.size ==
-                                    1
-                                ) {
+                                icon = if (items.size == 1) {
                                     MaterialSymbols.Rounded.ContentCopy
                                 } else {
                                     MaterialSymbols.Rounded.CopyAll
@@ -103,9 +108,7 @@ fun MigrationListScreenContent(
                             ),
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_migrateActionLabel),
-                                icon = if (items.size ==
-                                    1
-                                ) {
+                                icon = if (items.size == 1) {
                                     MaterialSymbols.Rounded.Check
                                 } else {
                                     MaterialSymbols.Rounded.DoneAll
@@ -119,8 +122,29 @@ fun MigrationListScreenContent(
                 scrollBehavior = scrollBehavior,
             )
         },
+        floatingActionButton = {
+            SmallExtendedFloatingActionButton(
+                text = {
+                    Text(
+                        text = stringResource(MR.strings.migrationListScreen_migrateAllActionLabel, readyCount),
+                    )
+                },
+                icon = {
+                    Icon(imageVector = MaterialSymbols.Rounded.DoneAll, contentDescription = null)
+                },
+                onClick = { openMigrationDialog(false) },
+                expanded = lazyListState.shouldExpandFAB(),
+                modifier = Modifier.animateFloatingActionButton(
+                    visible = migrationComplete && readyCount > 0,
+                    alignment = Alignment.BottomEnd,
+                ),
+            )
+        },
     ) { contentPadding ->
-        FastScrollLazyColumn(contentPadding = contentPadding + topSmallPaddingValues) {
+        FastScrollLazyColumn(
+            state = lazyListState,
+            contentPadding = contentPadding + topSmallPaddingValues + PaddingValues(bottom = 88.dp),
+        ) {
             items(items, key = { it.manga.id }) { item ->
                 Row(
                     Modifier

@@ -180,7 +180,7 @@ class MigrateDialogViewModel(
         val target = currentState.target ?: return
         sourcePreference.migrationFlags.set(currentState.selectedFlags)
         state.update { it.copy(isMigrating = true) }
-        migrateManga(current, target, replace)
+        val _ = migrateManga(current, target, replace)
         state.update { it.copy(isMigrating = false, isMigrated = true) }
     }
 

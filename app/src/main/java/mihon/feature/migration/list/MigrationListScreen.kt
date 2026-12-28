@@ -16,6 +16,7 @@ import mihon.core.navigation.MigrateSearchRoute
 import mihon.feature.migration.list.components.MigrationExitDialog
 import mihon.feature.migration.list.components.MigrationMangaDialog
 import mihon.feature.migration.list.components.MigrationProgressDialog
+import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.i18n.MR
 
 @Composable
@@ -46,10 +47,19 @@ fun MigrationListScreen(
             navigator.pop()
         }
     }
+    LaunchedEffect(viewModel) {
+        viewModel.failedMigrationEvent.collect { failedCount ->
+            context.toast(
+                context.pluralStringResource(MR.plurals.migrationListScreen_failedToast, failedCount, failedCount),
+                Toast.LENGTH_LONG,
+            )
+        }
+    }
     MigrationListScreenContent(
         items = state.items,
         migrationComplete = state.migrationComplete,
         finishedCount = state.finishedCount,
+        readyCount = state.readyCount,
         onItemClick = {
             navigator.push(MangaRoute(it.id, true))
         },

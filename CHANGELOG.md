@@ -10,6 +10,10 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [v0.27.3] - 2026-12-28
+### Fixed
+- **Batch Migration Reliability & Clarity**: Added a prominent **Migrate (N)** button on the migration list, clarified single-entry menu actions (**Migrate this entry** / **Copy this entry**), skipped redundant chapter reloads for already-matched comics, and kept failed entries in the list with a clear warning instead of silently skipping them.
+
 ## [v0.27.2] - 2026-12-27
 ### Highlights
 - **Default Reading Queue View & Smart Sorting**: Set `Now` (or any queue view) as your default Library view from the toolbar queue menu or **Filter → Display → Default view**; queue views automatically keep comics sorted by Smart Priority score.

@@ -11,9 +11,11 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -45,13 +47,21 @@ class MigrateMangaUseCase(
 ) {
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
 
-    suspend operator fun invoke(current: Manga, target: Manga, replace: Boolean) {
-        val targetSource = sourceManager.get(target.source) ?: return
+    suspend operator fun invoke(
+        current: Manga,
+        target: Manga,
+        replace: Boolean,
+        fetchTargetChapters: Boolean = true,
+    ): Result<Unit> {
+        val targetSource = sourceManager.get(target.source)
+            ?: return Result.failure(IllegalStateException("Target source not found"))
         val currentSource = sourceManager.get(current.source)
         val flags = sourcePreferences.migrationFlags.get()
 
-        try {
-            val _ = updateMangaFromRemote(target, updateChapters = true).getOrThrow()
+        return try {
+            if (fetchTargetChapters || getChaptersByMangaId.await(target.id).isEmpty()) {
+                val _ = updateMangaFromRemote(target, updateChapters = true).getOrThrow()
+            }
 
             // Update chapters read, bookmark and dateFetch
             if (MigrationFlag.CHAPTER in flags) {
@@ -129,10 +139,13 @@ class MigrateMangaUseCase(
             }
 
             updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
+            Result.success(Unit)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
             }
+            logcat(LogPriority.ERROR, e)
+            Result.failure(e)
         }
     }
 }

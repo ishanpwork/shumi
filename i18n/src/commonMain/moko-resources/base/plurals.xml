@@ -119,6 +119,10 @@
         <item quantity="one">An entry was skipped</item>
         <item quantity="other">%1$d entries were skipped</item>
     </plurals>
+    <plurals name="migrationListScreen.failedToast">
+        <item quantity="one">%1$d entry failed to migrate</item>
+        <item quantity="other">%1$d entries failed to migrate</item>
+    </plurals>
 
     <plurals name="notification_update_error">
         <item quantity="one">%1$d update failed</item>
