@@ -44,13 +44,10 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.NewUpdateRoute
 import mihon.core.navigation.OpenSourceLicensesRoute
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Public
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.Facebook
+import mihon.icons.materialsymbols.rounded.BugReport
+import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.simpleicons.Github
-import mihon.icons.simpleicons.Reddit
 import mihon.icons.simpleicons.SimpleIcons
-import mihon.icons.simpleicons.X
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.release.interactor.GetApplicationRelease
@@ -167,7 +164,7 @@ fun AboutScreen() {
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.privacy_policy),
-                    onPreferenceClick = { uriHandler.openUri("https://mihon.app/privacy/") },
+                    onPreferenceClick = { uriHandler.openUri(Constants.URL_PRIVACY) },
                 )
             }
 
@@ -179,34 +176,19 @@ fun AboutScreen() {
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     LinkIcon(
-                        label = stringResource(MR.strings.website),
-                        icon = MaterialSymbols.Rounded.Public,
-                        url = "https://mihon.app",
-                    )
-                    LinkIcon(
-                        label = "Discord",
-                        icon = SimpleIcons.Discord,
-                        url = Constants.URL_DISCORD,
-                    )
-                    LinkIcon(
-                        label = "X",
-                        icon = SimpleIcons.X,
-                        url = "https://x.com/mihonapp",
-                    )
-                    LinkIcon(
-                        label = "Facebook",
-                        icon = SimpleIcons.Facebook,
-                        url = "https://facebook.com/mihonapp",
-                    )
-                    LinkIcon(
-                        label = "Reddit",
-                        icon = SimpleIcons.Reddit,
-                        url = "https://www.reddit.com/r/mihonapp",
-                    )
-                    LinkIcon(
                         label = "GitHub",
                         icon = SimpleIcons.Github,
-                        url = "https://github.com/mihonapp",
+                        url = Constants.URL_GITHUB_REPO,
+                    )
+                    LinkIcon(
+                        label = stringResource(MR.strings.supportUsScreen_feedbackTitle),
+                        icon = MaterialSymbols.Rounded.BugReport,
+                        url = Constants.URL_GITHUB_ISSUES,
+                    )
+                    LinkIcon(
+                        label = stringResource(MR.strings.supportUsScreen_releasesTitle),
+                        icon = MaterialSymbols.Rounded.Download,
+                        url = Constants.URL_GITHUB_RELEASES,
                     )
                 }
             }

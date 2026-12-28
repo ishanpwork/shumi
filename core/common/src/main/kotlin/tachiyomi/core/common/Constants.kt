@@ -3,9 +3,10 @@ package tachiyomi.core.common
 object Constants {
     const val URL_HELP = "https://mihon.app/docs/guides/troubleshooting/"
     const val URL_HELP_UPCOMING = "https://mihon.app/docs/faq/updates/upcoming"
-    const val URL_DONATE_PATREON = "https://patreon.com/mihon/membership"
-    const val URL_DONATE_OPENCOLLECTIVE = "https://opencollective.com/mihon/contribute"
-    const val URL_DISCORD = "https://discord.gg/mihon"
+    const val URL_GITHUB_REPO = "https://github.com/ishanpwork/shumi"
+    const val URL_GITHUB_ISSUES = "https://github.com/ishanpwork/shumi/issues"
+    const val URL_GITHUB_RELEASES = "https://github.com/ishanpwork/shumi/releases"
+    const val URL_PRIVACY = "https://github.com/ishanpwork/shumi#privacy"
 
     const val MANGA_EXTRA = "manga"
 

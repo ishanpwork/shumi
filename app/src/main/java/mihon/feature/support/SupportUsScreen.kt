@@ -22,13 +22,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.more.LogoHeader
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.OpenCollective
-import mihon.icons.simpleicons.Patreon
+import mihon.icons.materialsymbols.rounded.BugReport
+import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.simpleicons.Github
 import mihon.icons.simpleicons.SimpleIcons
 import tachiyomi.core.common.Constants
 import tachiyomi.i18n.MR
@@ -50,65 +51,69 @@ fun SupportUsScreen() {
     ) { paddingValues ->
         Column(
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(
-                remember(paddingValues) {
-                    object : PaddingValues {
-                        override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp {
-                            return paddingValues.calculateLeftPadding(layoutDirection) +
-                                MaterialTheme.padding.medium
-                        }
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    remember(paddingValues) {
+                        object : PaddingValues {
+                            override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp {
+                                return paddingValues.calculateLeftPadding(layoutDirection) +
+                                    MaterialTheme.padding.medium
+                            }
 
-                        override fun calculateTopPadding(): Dp {
-                            return 0.dp
-                        }
+                            override fun calculateTopPadding(): Dp = 0.dp
 
-                        override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp {
-                            return paddingValues.calculateRightPadding(layoutDirection) +
-                                MaterialTheme.padding.medium
-                        }
+                            override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp {
+                                return paddingValues.calculateRightPadding(layoutDirection) +
+                                    MaterialTheme.padding.medium
+                            }
 
-                        override fun calculateBottomPadding(): Dp {
-                            return 0.dp
+                            override fun calculateBottomPadding(): Dp = 0.dp
                         }
-                    }
-                },
-            ),
+                    },
+                ),
         ) {
             Spacer(modifier = Modifier.height(paddingValues.calculateTopPadding()))
 
-            Text(
-                text = stringResource(MR.strings.supportUsScreen_perks),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-            )
-
-            SupportItem(
-                icon = SimpleIcons.Patreon,
-                title = stringResource(MR.strings.supportUsScreen_donationPlatform_patreon),
-                onClick = { uriHandler.openUri(Constants.URL_DONATE_PATREON) },
-            )
-            SupportItem(
-                icon = SimpleIcons.OpenCollective,
-                title = stringResource(MR.strings.supportUsScreen_donationPlatform_opencollective),
-                onClick = { uriHandler.openUri(Constants.URL_DONATE_OPENCOLLECTIVE) },
+            LogoHeader(
+                iconPadding = PaddingValues(vertical = 20.dp),
             )
 
             Text(
-                text = stringResource(MR.strings.supportUsScreen_currentlySupportedBy, 200),
+                text = stringResource(MR.strings.supportUsScreen_intro),
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-            )
-
-            Text(
-                text = stringResource(MR.strings.supportUsScreen_contactForDetailsMessage),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.small),
             )
 
             SupportItem(
-                icon = SimpleIcons.Discord,
-                title = stringResource(MR.strings.supportUsScreen_contactPlatform),
-                onClick = { uriHandler.openUri(Constants.URL_DISCORD) },
+                icon = SimpleIcons.Github,
+                title = stringResource(MR.strings.supportUsScreen_starGithubTitle),
+                subtitle = stringResource(MR.strings.supportUsScreen_starGithubSubtitle),
+                onClick = { uriHandler.openUri(Constants.URL_GITHUB_REPO) },
+            )
+
+            SupportItem(
+                icon = MaterialSymbols.Rounded.BugReport,
+                title = stringResource(MR.strings.supportUsScreen_feedbackTitle),
+                subtitle = stringResource(MR.strings.supportUsScreen_feedbackSubtitle),
+                onClick = { uriHandler.openUri(Constants.URL_GITHUB_ISSUES) },
+            )
+
+            SupportItem(
+                icon = MaterialSymbols.Rounded.Download,
+                title = stringResource(MR.strings.supportUsScreen_releasesTitle),
+                subtitle = stringResource(MR.strings.supportUsScreen_releasesSubtitle),
+                onClick = { uriHandler.openUri(Constants.URL_GITHUB_RELEASES) },
+            )
+
+            Text(
+                text = stringResource(MR.strings.supportUsScreen_thanksFooter),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    horizontal = MaterialTheme.padding.small,
+                    vertical = MaterialTheme.padding.extraSmall,
+                ),
             )
 
             Spacer(modifier = Modifier.height(paddingValues.calculateBottomPadding()))
@@ -120,11 +125,13 @@ fun SupportUsScreen() {
 private fun SupportItem(
     icon: ImageVector,
     title: String,
+    subtitle: String,
     onClick: () -> Unit,
 ) {
     Card {
         TextPreferenceWidget(
             title = title,
+            subtitle = subtitle,
             icon = icon,
             widget = {
                 Icon(

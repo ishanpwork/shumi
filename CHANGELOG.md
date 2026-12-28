@@ -10,6 +10,11 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [v0.27.4] - 2026-12-28
+### Changed
+- **Shumi Support Us & About Links**: Replaced Mihon donation and social links with Shumi's GitHub, feedback, and releases links.
+- **App Icon Everywhere & Tap-to-Switch**: Reflected your chosen Hamsa or Surya icon preset on the launch loading screen and notifications, and added a 6-icon mood picker sheet when tapping the Shumi logo in More, About, or Support Us.
+
 ## [v0.27.3] - 2026-12-28
 ### Fixed
 - **Batch Migration Reliability & Clarity**: Added a prominent **Migrate (N)** button on the migration list, clarified single-entry menu actions (**Migrate this entry** / **Copy this entry**), skipped redundant chapter reloads for already-matched comics, and kept failed entries in the list with a clear warning instead of silently skipping them.
