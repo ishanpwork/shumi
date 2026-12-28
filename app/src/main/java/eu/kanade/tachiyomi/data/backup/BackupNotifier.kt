@@ -1,11 +1,9 @@
 package eu.kanade.tachiyomi.data.backup
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import androidx.core.app.NotificationCompat
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -13,6 +11,7 @@ import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
+import mihon.app.di.appGraph
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.displayablePath
@@ -26,23 +25,35 @@ class BackupNotifier(
     private val context: Context,
     private val preferences: SecurityPreferences,
 ) {
-    private val progressNotificationBuilder = context.notificationBuilder(
-        Notifications.CHANNEL_BACKUP_RESTORE_PROGRESS,
-    ) {
-        setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
-        setSmallIcon(R.drawable.ic_shumi)
-        setAutoCancel(false)
-        setOngoing(true)
-        setOnlyAlertOnce(true)
+    private fun createProgressNotificationBuilder(): NotificationCompat.Builder {
+        val iconMode = context.appGraph.uiPreferences.appIconMode.get()
+        return context.notificationBuilder(
+            Notifications.CHANNEL_BACKUP_RESTORE_PROGRESS,
+        ) {
+            setLargeIcon(iconMode.decodeBrandBitmap(context))
+            setSmallIcon(iconMode.smallIconRes)
+            setAutoCancel(false)
+            setOngoing(true)
+            setOnlyAlertOnce(true)
+        }
     }
 
-    private val completeNotificationBuilder = context.notificationBuilder(
-        Notifications.CHANNEL_BACKUP_RESTORE_COMPLETE,
-    ) {
-        setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
-        setSmallIcon(R.drawable.ic_shumi)
-        setAutoCancel(false)
+    private fun createCompleteNotificationBuilder(): NotificationCompat.Builder {
+        val iconMode = context.appGraph.uiPreferences.appIconMode.get()
+        return context.notificationBuilder(
+            Notifications.CHANNEL_BACKUP_RESTORE_COMPLETE,
+        ) {
+            setLargeIcon(iconMode.decodeBrandBitmap(context))
+            setSmallIcon(iconMode.smallIconRes)
+            setAutoCancel(false)
+        }
     }
+
+    private val progressNotificationBuilder: NotificationCompat.Builder
+        get() = createProgressNotificationBuilder()
+
+    private val completeNotificationBuilder: NotificationCompat.Builder
+        get() = createCompleteNotificationBuilder()
 
     private fun NotificationCompat.Builder.show(id: Int) {
         context.notify(id, build())
