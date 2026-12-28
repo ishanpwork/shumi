@@ -10,6 +10,10 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [v0.27.5] - 2026-12-28
+### Fixed
+- **Update Checker Reliability**: Fixed `HTTP error 403` when checking for updates by falling back to GitHub's web release endpoints whenever the GitHub API rate limit is reached.
+
 ## [v0.27.4] - 2026-12-28
 ### Changed
 - **Shumi Support Us & About Links**: Replaced Mihon donation and social links with Shumi's GitHub, feedback, and releases links.
