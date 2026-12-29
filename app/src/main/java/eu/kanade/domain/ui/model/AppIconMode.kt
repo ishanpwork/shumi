@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.annotation.DrawableRes
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.R
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 
 /**
@@ -98,7 +99,7 @@ enum class AppIconMode(
         }
 
         fun applyTaskDescription(activity: Activity, mode: AppIconMode) {
-            val label = activity.getString(R.string.app_name)
+            val label = activity.stringResource(MR.strings.app_name)
             val description = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 ActivityManager.TaskDescription.Builder()
                     .setLabel(label)
