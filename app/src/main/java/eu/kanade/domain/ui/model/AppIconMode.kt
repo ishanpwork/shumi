@@ -1,10 +1,13 @@
 package eu.kanade.domain.ui.model
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import androidx.annotation.DrawableRes
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.R
@@ -32,35 +35,35 @@ enum class AppIconMode(
         titleRes = MR.strings.app_icon_hamsa_light,
         brandMarkRes = R.drawable.shumi_brand_hamsa_light,
         smallIconRes = R.drawable.ic_shumi,
-        splashBackgroundColorHex = 0xFFF5E6CC,
+        splashBackgroundColorHex = 0xFFF4EFE6,
     ),
     HAMSA_DUOCHROME(
         aliasClassName = "eu.kanade.tachiyomi.LauncherHamsaDuochrome",
         titleRes = MR.strings.app_icon_hamsa_duochrome,
         brandMarkRes = R.drawable.shumi_brand_hamsa_duochrome,
         smallIconRes = R.drawable.ic_shumi,
-        splashBackgroundColorHex = 0xFF0B0F1C,
+        splashBackgroundColorHex = 0xFF0E1320,
     ),
     SURYA_DARK(
         aliasClassName = "eu.kanade.tachiyomi.LauncherSuryaDark",
         titleRes = MR.strings.app_icon_surya_dark,
         brandMarkRes = R.drawable.shumi_brand_surya_dark,
         smallIconRes = R.drawable.ic_shumi_surya,
-        splashBackgroundColorHex = 0xFF160E1A,
+        splashBackgroundColorHex = 0xFF111217,
     ),
     SURYA_LIGHT(
         aliasClassName = "eu.kanade.tachiyomi.LauncherSuryaLight",
         titleRes = MR.strings.app_icon_surya_light,
         brandMarkRes = R.drawable.shumi_brand_surya_light,
         smallIconRes = R.drawable.ic_shumi_surya,
-        splashBackgroundColorHex = 0xFFF9F5EB,
+        splashBackgroundColorHex = 0xFFF5F1E7,
     ),
     SURYA_DUOCHROME(
         aliasClassName = "eu.kanade.tachiyomi.LauncherSuryaDuochrome",
         titleRes = MR.strings.app_icon_surya_duochrome,
         brandMarkRes = R.drawable.shumi_brand_surya_duochrome,
         smallIconRes = R.drawable.ic_shumi_surya,
-        splashBackgroundColorHex = 0xFF0E0A14,
+        splashBackgroundColorHex = 0xFF111319,
     ),
     ;
 
@@ -88,6 +91,35 @@ enum class AppIconMode(
                         PackageManager.DONT_KILL_APP,
                     )
                 }
+            }
+            if (context is Activity) {
+                applyTaskDescription(context, mode)
+            }
+        }
+
+        fun applyTaskDescription(activity: Activity, mode: AppIconMode) {
+            val label = activity.getString(R.string.app_name)
+            val description = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ActivityManager.TaskDescription.Builder()
+                    .setLabel(label)
+                    .setIcon(mode.brandMarkRes)
+                    .build()
+            } else {
+                createLegacyTaskDescription(activity, label, mode)
+            }
+            activity.setTaskDescription(description)
+        }
+
+        @Suppress("DEPRECATION")
+        private fun createLegacyTaskDescription(
+            activity: Activity,
+            label: String,
+            mode: AppIconMode,
+        ): ActivityManager.TaskDescription {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                ActivityManager.TaskDescription(label, mode.brandMarkRes)
+            } else {
+                ActivityManager.TaskDescription(label, mode.decodeBrandBitmap(activity))
             }
         }
     }

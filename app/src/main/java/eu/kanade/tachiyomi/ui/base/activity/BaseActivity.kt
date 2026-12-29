@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.lifecycleScope
+import eu.kanade.domain.ui.model.AppIconMode
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegateImpl
@@ -33,6 +34,11 @@ open class BaseActivity :
         super.onCreate(savedInstanceState)
 
         val uiPreferences = appGraph.uiPreferences
+        AppIconMode.applyTaskDescription(this, uiPreferences.appIconMode.get())
+        uiPreferences.appIconMode.changes()
+            .drop(1)
+            .onEach { AppIconMode.applyTaskDescription(this, it) }
+            .launchIn(lifecycleScope)
         uiPreferences.themeMode.changes()
             .onEach(::setAppCompatDelegateThemeMode)
             .launchIn(lifecycleScope)
@@ -41,5 +47,10 @@ open class BaseActivity :
             .drop(1)
             .onEach { ActivityCompat.recreate(this) }
             .launchIn(lifecycleScope)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppIconMode.applyTaskDescription(this, appGraph.uiPreferences.appIconMode.get())
     }
 }

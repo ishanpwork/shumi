@@ -10,6 +10,11 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [v0.27.6] - 2026-12-29
+### Improved
+- **Minimal, Refined App Icons**: Redesigned all 6 Hamsa and Surya presets (Dark, Light, and Duochrome) with a cleaner, minimal geometric aesthetic.
+- **Consistent Branding Across Recents & Launch**: Fixed the minimized app header/Recents icon and removed the default-logo flash on the interim cold-start loading screen so every surface matches your chosen icon.
+
 ## [v0.27.5] - 2026-12-28
 ### Fixed
 - **Update Checker Reliability**: Fixed `HTTP error 403` when checking for updates by falling back to GitHub's web release endpoints whenever the GitHub API rate limit is reached.
